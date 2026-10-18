@@ -1,0 +1,282 @@
+import '../../models/user_profile.dart';
+
+enum BmiCategory {
+  underweight('Underweight', 'BMI < 18.5 (Risk of nutritional deficiency)'),
+  normal('Normal', 'BMI 18.5 – 22.9 (Healthy range / Low risk)'),
+  overweight(
+    'Overweight',
+    'BMI 23.0 – 27.4 (Increased risk of chronic disease)',
+  ),
+  obese(
+    'Obese',
+    'BMI ≥ 27.5 (High risk according to Asian Biometric Standard)',
+  );
+
+  final String label;
+  final String description;
+  const BmiCategory(this.label, this.description);
+}
+
+class BiometricCalculator {
+  BiometricCalculator._();
+
+  // Input validation bounds per AGENTS.md Section 5
+  static const double minHeightCm = 80.0;
+  static const double maxHeightCm = 250.0;
+  static const double minWeightKg = 25.0;
+  static const double maxWeightKg = 300.0;
+  static const int minAge = 12;
+  static const int maxAge = 100;
+  static const double minCalorieMeal = 0.0;
+  static const double maxCalorieMeal = 5000.0;
+  static const int minExerciseMinutes = 1;
+  static const int maxExerciseMinutes = 360;
+
+  // 1 gram body fat ≈ 7.7 kcal
+  static const double kcalPerGramFat = 7.7;
+
+  // Validation functions
+  static bool isValidHeight(double? heightCm) {
+    if (heightCm == null || heightCm.isNaN || heightCm.isInfinite) return false;
+    return heightCm >= minHeightCm && heightCm <= maxHeightCm;
+  }
+
+  static bool isValidWeight(double? weightKg) {
+    if (weightKg == null || weightKg.isNaN || weightKg.isInfinite) return false;
+    return weightKg >= minWeightKg && weightKg <= maxWeightKg;
+  }
+
+  static bool isValidAge(int? age) {
+    if (age == null) return false;
+    return age >= minAge && age <= maxAge;
+  }
+
+  static bool isValidCalories(double? kcal) {
+    if (kcal == null || kcal.isNaN || kcal.isInfinite) return false;
+    return kcal >= minCalorieMeal && kcal <= maxCalorieMeal;
+  }
+
+  static bool isValidExerciseDuration(int? minutes) {
+    if (minutes == null) return false;
+    return minutes >= minExerciseMinutes && minutes <= maxExerciseMinutes;
+  }
+
+  /// Calculates Body Mass Index (BMI).
+  /// Formula: Weight (kg) / [Height (m)]²
+  static double calculateBmi({
+    required double weightKg,
+    required double heightCm,
+  }) {
+    if (!isValidWeight(weightKg)) {
+      throw ArgumentError.value(
+        weightKg,
+        'weightKg',
+        'Weight must be between $minWeightKg kg and $maxWeightKg kg.',
+      );
+    }
+    if (!isValidHeight(heightCm)) {
+      throw ArgumentError.value(
+        heightCm,
+        'heightCm',
+        'Height must be between $minHeightCm cm and $maxHeightCm cm.',
+      );
+    }
+
+    final heightMeters = heightCm / 100.0;
+    final bmi = weightKg / (heightMeters * heightMeters);
+    if (bmi.isNaN || bmi.isInfinite) return 0.0;
+    return double.parse(bmi.toStringAsFixed(1));
+  }
+
+  /// Evaluates BMI category based on Malaysian Ministry of Health (MOH) Guidelines:
+  /// - Underweight: < 18.5
+  /// - Normal: 18.5 – 22.9
+  /// - Overweight: 23.0 – 27.4
+  /// - Obese: >= 27.5
+  static BmiCategory getMohBmiCategory(double bmi) {
+    if (bmi < 18.5) {
+      return BmiCategory.underweight;
+    } else if (bmi < 23.0) {
+      return BmiCategory.normal;
+    } else if (bmi < 27.5) {
+      return BmiCategory.overweight;
+    } else {
+      return BmiCategory.obese;
+    }
+  }
+
+  /// Primary BMR Equation for Asian / Southeast Asian populations: Henry Oxford Equation.
+  /// - Male (18–29): (15.057 * weightKg) + 692.2
+  /// - Male (30–59): (11.472 * weightKg) + 873.1
+  /// - Female (18–29): (14.818 * weightKg) + 486.6
+  /// - Female (30–59): (8.126 * weightKg) + 845.6
+  /// Extended brackets (10-17 and >=60) follow standard Henry Oxford constants.
+  static double calculateHenryOxfordBmr({
+    required Gender gender,
+    required int age,
+    required double weightKg,
+  }) {
+    if (!isValidWeight(weightKg)) {
+      throw ArgumentError.value(
+        weightKg,
+        'weightKg',
+        'Weight must be between $minWeightKg kg and $maxWeightKg kg.',
+      );
+    }
+    if (!isValidAge(age)) {
+      throw ArgumentError.value(
+        age,
+        'age',
+        'Age must be between $minAge and $maxAge.',
+      );
+    }
+
+    double bmr;
+    if (gender == Gender.male) {
+      if (age < 18) {
+        bmr = (17.686 * weightKg) + 658.2;
+      } else if (age <= 29) {
+        bmr = (15.057 * weightKg) + 692.2;
+      } else if (age <= 59) {
+        bmr = (11.472 * weightKg) + 873.1;
+      } else {
+        bmr = (11.711 * weightKg) + 587.7;
+      }
+    } else {
+      if (age < 18) {
+        bmr = (13.384 * weightKg) + 692.6;
+      } else if (age <= 29) {
+        bmr = (14.818 * weightKg) + 486.6;
+      } else if (age <= 59) {
+        bmr = (8.126 * weightKg) + 845.6;
+      } else {
+        bmr = (9.082 * weightKg) + 658.5;
+      }
+    }
+
+    return double.parse(bmr.toStringAsFixed(1));
+  }
+
+  /// Caucasian / General Secondary: Mifflin-St Jeor Equation.
+  /// - Male: (10 * weightKg) + (6.25 * heightCm) - (5 * age) + 5
+  /// - Female: (10 * weightKg) + (6.25 * heightCm) - (5 * age) - 161
+  static double calculateMifflinStJeorBmr({
+    required Gender gender,
+    required int age,
+    required double weightKg,
+    required double heightCm,
+  }) {
+    if (!isValidWeight(weightKg)) throw ArgumentError('Invalid weightKg');
+    if (!isValidHeight(heightCm)) throw ArgumentError('Invalid heightCm');
+    if (!isValidAge(age)) throw ArgumentError('Invalid age');
+
+    final s = gender == Gender.male ? 5.0 : -161.0;
+    final bmr = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + s;
+    return double.parse(bmr.toStringAsFixed(1));
+  }
+
+  /// Athletes (Global): Katch-McArdle Equation.
+  /// BMR = 370 + [21.6 * Lean Body Mass in kg]
+  static double calculateKatchMcArdleBmr({required double leanBodyMassKg}) {
+    if (leanBodyMassKg <= 0 ||
+        leanBodyMassKg.isNaN ||
+        leanBodyMassKg.isInfinite) {
+      throw ArgumentError('Invalid lean body mass');
+    }
+    final bmr = 370.0 + (21.6 * leanBodyMassKg);
+    return double.parse(bmr.toStringAsFixed(1));
+  }
+
+  /// Lean Body Mass derivation helper.
+  static double calculateLeanBodyMass({
+    required double weightKg,
+    required double bodyFatPercentage,
+  }) {
+    if (!isValidWeight(weightKg)) throw ArgumentError('Invalid weightKg');
+    if (bodyFatPercentage < 0 || bodyFatPercentage > 100) {
+      throw ArgumentError('Body fat percentage must be between 0 and 100');
+    }
+    final lbm = weightKg * (1.0 - (bodyFatPercentage / 100.0));
+    return double.parse(lbm.toStringAsFixed(1));
+  }
+
+  /// Total Daily Energy Expenditure (TDEE).
+  /// Formula: BMR * PAL Multiplier
+  static double calculateTdee({
+    required double bmr,
+    required ActivityLevel activityLevel,
+  }) {
+    if (bmr <= 0 || bmr.isNaN || bmr.isInfinite) return 0.0;
+    final tdee = bmr * activityLevel.palMultiplier;
+    return double.parse(tdee.toStringAsFixed(1));
+  }
+
+  /// Real-Time Activity Burn (MET Formula):
+  /// - Burned Calories per Min = (MET * 3.5 * Weight in kg) / 200
+  /// - Total Burned = Burned Calories per Min * duration (minutes)
+  static double calculateActivityBurn({
+    required double metValue,
+    required double weightKg,
+    required int durationMinutes,
+  }) {
+    if (metValue <= 0 || metValue.isNaN || metValue.isInfinite) return 0.0;
+    if (!isValidWeight(weightKg)) return 0.0;
+    if (!isValidExerciseDuration(durationMinutes)) return 0.0;
+
+    final caloriesPerMin = (metValue * 3.5 * weightKg) / 200.0;
+    final totalCalories = caloriesPerMin * durationMinutes;
+    return double.parse(totalCalories.toStringAsFixed(1));
+  }
+
+  /// Fat Burn Reference: 1 gram body fat ≈ 7.7 Calories.
+  static double calculateFatBurnedGrams(double caloriesBurned) {
+    if (caloriesBurned <= 0 ||
+        caloriesBurned.isNaN ||
+        caloriesBurned.isInfinite) {
+      return 0.0;
+    }
+    return double.parse((caloriesBurned / kcalPerGramFat).toStringAsFixed(1));
+  }
+
+  /// Target Calorie Budget calculation based on fitness goal:
+  /// - Weight Loss: TDEE - (300 to 500 kcal, default -400)
+  /// - Weight Gain: TDEE + (300 to 500 kcal, default +400)
+  /// - Maintenance: Baseline TDEE (Suku Suku Separuh calibrated)
+  static double calculateTargetCalories({
+    required double tdee,
+    required FitnessGoal goal,
+    double? customAdjustmentKcal,
+  }) {
+    if (tdee <= 0 || tdee.isNaN || tdee.isInfinite) return 0.0;
+
+    double adjustment = goal.calorieAdjustment;
+    if (customAdjustmentKcal != null &&
+        !customAdjustmentKcal.isNaN &&
+        !customAdjustmentKcal.isInfinite) {
+      // Validate custom adjustment within 300 to 500 range
+      if (goal == FitnessGoal.weightLoss) {
+        adjustment = -customAdjustmentKcal.abs().clamp(300.0, 500.0);
+      } else if (goal == FitnessGoal.weightGain) {
+        adjustment = customAdjustmentKcal.abs().clamp(300.0, 500.0);
+      } else {
+        adjustment = 0.0;
+      }
+    }
+
+    final target = (tdee + adjustment).clamp(500.0, 8000.0);
+    return double.parse(target.toStringAsFixed(1));
+  }
+
+  /// Dynamic Calorie Balance Loop:
+  /// Remaining Calories = Target Calories - Calories Eaten + Exercise Calories Burned
+  static double calculateRemainingCalories({
+    required double targetCalories,
+    required double caloriesEaten,
+    required double exerciseCaloriesBurned,
+  }) {
+    final remaining =
+        targetCalories - caloriesEaten + exerciseCaloriesBurned;
+    if (remaining.isNaN || remaining.isInfinite) return 0.0;
+    return double.parse(remaining.toStringAsFixed(1));
+  }
+}

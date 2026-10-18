@@ -1,0 +1,181 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../core/database/database_helper.dart';
+import '../models/daily_log.dart';
+import '../models/food_item.dart';
+import '../models/meal_slot.dart';
+import 'user_profile_provider.dart';
+
+/// Helper to get today's ISO-8601 date string.
+String _todayDate() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+/// State for today's daily logs.
+class DailyLogState {
+  final List<DailyLog> logs;
+  final bool isLoading;
+  final String? error;
+
+  const DailyLogState({
+    this.logs = const [],
+    this.isLoading = false,
+    this.error,
+  });
+
+  DailyLogState copyWith({
+    List<DailyLog>? logs,
+    bool? isLoading,
+    String? error,
+  }) {
+    return DailyLogState(
+      logs: logs ?? this.logs,
+      isLoading: isLoading ?? this.isLoading,
+      error: error,
+    );
+  }
+
+  double get totalCaloriesConsumed {
+    double total = 0.0;
+    for (final log in logs) {
+      if (log.isFood) total += log.calories;
+    }
+    return double.parse(total.toStringAsFixed(1));
+  }
+
+  double get totalCaloriesBurned {
+    double total = 0.0;
+    for (final log in logs) {
+      if (log.isActivity) total += log.calories;
+    }
+    return double.parse(total.toStringAsFixed(1));
+  }
+
+  int get foodCount => logs.where((l) => l.isFood).length;
+  int get activityCount => logs.where((l) => l.isActivity).length;
+
+  /// Returns all food logs assigned to a specific [MealSlot].
+  /// If a food log's slot is null, it falls back to [MealSlot.breakfast] for backwards compatibility.
+  List<DailyLog> logsForSlot(MealSlot slot) {
+    return logs.where((l) {
+      if (!l.isFood) return false;
+      final itemSlot = l.slot ?? MealSlot.breakfast;
+      return itemSlot == slot;
+    }).toList(growable: false);
+  }
+
+  /// Calculates calorie subtotal for a specific [MealSlot].
+  double caloriesForSlot(MealSlot slot) {
+    double total = 0.0;
+    for (final l in logs) {
+      if (!l.isFood) continue;
+      final itemSlot = l.slot ?? MealSlot.breakfast;
+      if (itemSlot == slot) {
+        total += l.calories;
+      }
+    }
+    return double.parse(total.toStringAsFixed(1));
+  }
+}
+
+/// Notifier managing today's logged meals and activities from SQLite.
+class DailyLogNotifier extends Notifier<DailyLogState> {
+  DatabaseHelper get _db => DatabaseHelper.instance;
+
+  @override
+  DailyLogState build() {
+    // Eagerly load today's logs.
+    _loadTodayLogs();
+    return const DailyLogState(isLoading: true);
+  }
+
+  Future<void> _loadTodayLogs() async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final logs = await _db.getDailyLogsByDate(_todayDate());
+      state = DailyLogState(logs: logs);
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  Future<void> loadTodayLogs() => _loadTodayLogs();
+
+  Future<void> addFoodLog({
+    required int? itemId,
+    required String name,
+    required double quantity,
+    required double calories,
+    MealSlot? mealSlot,
+  }) async {
+    final slot = mealSlot ?? MealSlot.fromTime(DateTime.now());
+    final log = DailyLog(
+      date: _todayDate(),
+      type: 'food',
+      itemId: itemId,
+      name: name,
+      quantityOrDuration: quantity,
+      calories: calories,
+      mealSlot: slot.name,
+      loggedAt: DateTime.now().toIso8601String(),
+    );
+    await _db.insertDailyLog(log);
+    ref.invalidate(recentFoodsProvider);
+    await _loadTodayLogs();
+  }
+
+  Future<void> addActivityLog({
+    required int? itemId,
+    required String name,
+    required double durationMinutes,
+    required double caloriesBurned,
+    String? exerciseMode,
+    double? distanceKm,
+    int? setsCount,
+    int? repsCount,
+    double? weightLiftedKg,
+    int? roundsCount,
+    int? skipsCount,
+  }) async {
+    final log = DailyLog(
+      date: _todayDate(),
+      type: 'activity',
+      itemId: itemId,
+      name: name,
+      quantityOrDuration: durationMinutes,
+      calories: caloriesBurned,
+      exerciseMode: exerciseMode,
+      distanceKm: distanceKm,
+      setsCount: setsCount,
+      repsCount: repsCount,
+      weightLiftedKg: weightLiftedKg,
+      roundsCount: roundsCount,
+      skipsCount: skipsCount,
+      loggedAt: DateTime.now().toIso8601String(),
+    );
+    await _db.insertDailyLog(log);
+    await _loadTodayLogs();
+  }
+
+  Future<void> deleteLog(int id) async {
+    await _db.deleteDailyLog(id);
+    ref.invalidate(recentFoodsProvider);
+    await _loadTodayLogs();
+  }
+}
+
+final dailyLogProvider =
+    NotifierProvider<DailyLogNotifier, DailyLogState>(DailyLogNotifier.new);
+
+/// Provider exposing the 10 most recently logged foods from SQLite.
+final recentFoodsProvider = FutureProvider<List<FoodItem>>((ref) async {
+  return await DatabaseHelper.instance.getRecentFoods(limit: 10);
+});
+
+/// Remaining Calories = Target - Consumed + Burned.
+final remainingCaloriesProvider = Provider<double>((ref) {
+  final target = ref.watch(targetCaloriesProvider);
+  final logState = ref.watch(dailyLogProvider);
+  final remaining =
+      target - logState.totalCaloriesConsumed + logState.totalCaloriesBurned;
+  if (remaining.isNaN || remaining.isInfinite) return 0.0;
+  return double.parse(remaining.toStringAsFixed(1));
+});
