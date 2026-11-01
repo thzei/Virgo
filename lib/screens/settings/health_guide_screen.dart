@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Comprehensive Health & Calculation Guide inspired by Samsung Health and Mi Fitness.
-/// Explains BMR, TDEE, MOH Asian BMI cutoffs, Suku Suku Separuh plate architecture,
-/// and dynamic MET workout burn formulas.
+/// Explains BMR, TDEE, Asian vs Global vs Athlete profiles, BMI cutoffs,
+/// Macro Splits, dynamic MET workout formulas, and verified clinical citations.
 class HealthGuideScreen extends StatelessWidget {
   const HealthGuideScreen({super.key});
 
@@ -53,7 +54,7 @@ class HealthGuideScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Learn how Virgo personalizes your calorie targets, body metrics, and workout burns.',
+                        'Learn how Virgo personalizes your calorie targets, calculation profiles, and workout burns.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -77,35 +78,23 @@ class HealthGuideScreen extends StatelessWidget {
               const _GuideParagraph(
                 heading: 'Basal Metabolic Rate (BMR):',
                 body:
-                    'Your BMR represents the resting calories your body consumes daily just to maintain basic physiological functions (breathing, heart pump, brain activity, and cell regeneration).',
-              ),
-              const SizedBox(height: 8),
-              const _GuideParagraph(
-                heading: 'Regional Calibration (Henry Oxford):',
-                body:
-                    'Unlike generic international apps that use Western formulas, Virgo implements the Henry Oxford Equation specifically calibrated for Asian and Southeast Asian body composition for maximum metabolic precision.',
-              ),
-              const SizedBox(height: 8),
-              const _GuideParagraph(
-                heading: 'Athlete Mode (Katch-McArdle):',
-                body:
-                    'Athletes with known body fat percentage utilize the Katch-McArdle equation, calculating resting expenditure directly from Lean Body Mass (LBM) to ensure calorie targets reflect higher muscularity.',
+                    'Your BMR represents the resting calories your body consumes daily just to maintain vital physiological processes (breathing, cardiac function, brain metabolism, and cellular repair) without any physical movement.',
               ),
               const SizedBox(height: 8),
               const _GuideParagraph(
                 heading: 'Total Daily Energy Expenditure (TDEE):',
                 body:
-                    'TDEE = BMR × Physical Activity Level (PAL multiplier). It accounts for your lifestyle:\n'
-                    '• Sedentary (desk work): 1.20\n'
-                    '• Lightly Active (1-3 days exercise): 1.375\n'
-                    '• Moderately Active (3-5 days workout): 1.55\n'
-                    '• Very Active (6-7 days intense training): 1.725',
+                    'TDEE = BMR × Physical Activity Level (PAL multiplier). It accounts for your overall lifestyle:\n'
+                    '• Sedentary (desk job, minimal movement): 1.20\n'
+                    '• Lightly Active (1–3 days exercise/week): 1.375\n'
+                    '• Moderately Active (3–5 days workout/week): 1.55\n'
+                    '• Very Active (6–7 days intense training): 1.725',
               ),
               const SizedBox(height: 8),
               const _GuideParagraph(
                 heading: 'Daily Target Calibration:',
                 body:
-                    '• Weight Loss / Stamina: TDEE - 400 kcal (sustainable deficit)\n'
+                    '• Weight Loss / Stamina: TDEE - 400 kcal (sustainable fat-loss deficit)\n'
                     '• Weight Gain / Muscle: TDEE + 400 kcal (clean hypertrophy surplus)\n'
                     '• Maintenance: Baseline TDEE',
               ),
@@ -113,43 +102,77 @@ class HealthGuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // 2. BMI Ranges
+          // 2. Calculation Profiles Comparison
+          _GuideCard(
+            icon: Icons.tune_outlined,
+            iconColor: Colors.purple,
+            title: '2. Calculation Profiles: Asian vs. Global vs. Athlete',
+            subtitle: 'Comparing metabolic equations, BMI cutoffs & use cases',
+            children: [
+              const _GuideParagraph(
+                heading: 'Asian Standard (Regionally Calibrated):',
+                body:
+                    '• BMR Equation: Henry Oxford (Male 18-29: 15.057*W + 692.2; Male 30-59: 11.472*W + 873.1; Female 18-29: 14.818*W + 486.6; Female 30-59: 8.126*W + 845.6).\n'
+                    '• BMI Cutoffs: Asian MOH standard (Healthy 18.5–22.9, Overweight 23.0–27.4, Obese >= 27.5).\n'
+                    '• Best For: Southeast Asian and Asian adults, accounting for higher body fat percentage at lower BMI.',
+              ),
+              const SizedBox(height: 10),
+              const _GuideParagraph(
+                heading: 'Global (WHO International Standard):',
+                body:
+                    '• BMR Equation: Mifflin-St Jeor (10*W + 6.25*H - 5*Age + s, where s = +5 for male, -161 for female).\n'
+                    '• BMI Cutoffs: International WHO standard (Healthy 18.5–24.9, Overweight 25.0–29.9, Obese >= 30.0).\n'
+                    '• Best For: International users seeking standard global epidemiological calibrations.',
+              ),
+              const SizedBox(height: 10),
+              const _GuideParagraph(
+                heading: 'Athlete (Lean Body Mass):',
+                body:
+                    '• BMR Equation: Katch-McArdle (BMR = 370 + 21.6 × LBM, where LBM = Weight × (1 - Body Fat %)).\n'
+                    '• Body Fat Input: Requires user body fat % (3%–60%).\n'
+                    '• Best For: Resistance trainees, athletes, and muscular individuals where scale weight would otherwise overestimate body fat or underestimate metabolic demand.',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 3. BMI Ranges
           _GuideCard(
             icon: Icons.monitor_weight_outlined,
             iconColor: Colors.teal,
-            title: '2. Healthy BMI Ranges (Asian MOH)',
-            subtitle: 'Ministry of Health clinical thresholds for Asian adults',
+            title: '3. Healthy BMI Ranges (Asian MOH vs. WHO)',
+            subtitle: 'Why Asian clinical thresholds differ from international cutoffs',
             children: [
               const _GuideParagraph(
                 heading: 'Why Asian BMI Thresholds Differ:',
                 body:
-                    'Clinical studies from the World Health Organization (WHO) and Malaysian Ministry of Health (MOH) confirm that Asian populations generally have a higher percentage of visceral body fat and elevated risk of diabetes and cardiovascular complications at lower BMI values than Caucasians.',
+                    'Clinical studies from the World Health Organization (WHO) and Malaysian Ministry of Health (MOH) confirm that Asian populations generally have a higher percentage of visceral body fat and elevated risk of type-2 diabetes and cardiovascular disease at lower BMI values than Caucasian populations.',
               ),
               const SizedBox(height: 12),
-              _BmiRow(
+              const _BmiRow(
                 category: 'Underweight',
                 range: '< 18.5',
                 color: Colors.blue,
                 description: 'Increased nutritional risk; focus on caloric density.',
               ),
               const SizedBox(height: 6),
-              _BmiRow(
-                category: 'Normal / Healthy',
-                range: '18.5 – 22.9',
+              const _BmiRow(
+                category: 'Normal / Healthy (Asian)',
+                range: '18.5 – 22.9 (WHO: 18.5 – 24.9)',
                 color: Colors.green,
                 description: 'Optimal weight for lowest cardiometabolic risk.',
               ),
               const SizedBox(height: 6),
-              _BmiRow(
-                category: 'Overweight',
-                range: '23.0 – 27.4',
+              const _BmiRow(
+                category: 'Overweight (Asian)',
+                range: '23.0 – 27.4 (WHO: 25.0 – 29.9)',
                 color: Colors.orange,
                 description: 'Moderate risk threshold; activity & portion adjustments advised.',
               ),
               const SizedBox(height: 6),
-              _BmiRow(
-                category: 'Obese',
-                range: '>= 27.5',
+              const _BmiRow(
+                category: 'Obese (Asian)',
+                range: '>= 27.5 (WHO: >= 30.0)',
                 color: Colors.red,
                 description: 'High risk threshold; prioritized medical and dietary focus.',
               ),
@@ -157,39 +180,40 @@ class HealthGuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // 3. Balanced Plate & Macro Splits
+          // 4. Macro Splits
           _GuideCard(
             icon: Icons.pie_chart_outline,
             iconColor: Colors.amber.shade800,
-            title: '3. Balanced Plate & Macro Splits',
-            subtitle: 'Suku Suku Separuh and goal-specific macronutrients',
+            title: '4. Macro Splits & Balanced Nutrition',
+            subtitle: 'Goal-specific macronutrient distributions',
             children: [
               const _GuideParagraph(
-                heading: 'Suku Suku Separuh (Quarter-Quarter-Half):',
+                heading: 'Balanced Split (Maintenance):',
                 body:
-                    'Endorsed by the Malaysian MOH and global dietary guidelines, this visual architecture keeps meals balanced without obsessive calorie weighing:\n'
-                    '• 1/4 Plate (Suku) Protein: Fish, chicken breast, eggs, tofu, tempeh, or beans.\n'
-                    '• 1/4 Plate (Suku) Complex Carbohydrates: Brown rice, white rice, wholemeal noodles, oats.\n'
-                    '• 1/2 Plate (Separuh) Vegetables & Fruit: Leafy greens, ulam, kangkung, papaya, guava.',
+                    '50% Carbohydrates / 25% Protein / 25% Fat. Designed for daily metabolic stability, sustained energy, and whole-body vitality.',
               ),
               const SizedBox(height: 10),
               const _GuideParagraph(
-                heading: 'Macro Splits by Goal:',
+                heading: 'High Protein (Muscle Focus):',
                 body:
-                    '• Balanced Plate (Maintenance): 50% Carbs, 25% Protein, 25% Fat\n'
-                    '• Deficit (Weight Loss / Stamina): 40% Carbs, 35% Protein, 25% Fat (high protein preserves lean tissue)\n'
-                    '• Surplus (Muscle Hypertrophy): 45% Carbs, 30% Protein, 25% Fat',
+                    '40% Carbohydrates / 35% Protein / 25% Fat. Maximizes muscle protein synthesis and supports progressive overload recovery.',
+              ),
+              const SizedBox(height: 10),
+              const _GuideParagraph(
+                heading: 'Endurance Split (Stamina Focus):',
+                body:
+                    '55% Carbohydrates / 20% Protein / 25% Fat. Prioritizes glycogen replenishment and sustained aerobic endurance output.',
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // 4. Activity Burn & Exercise Calculation
+          // 5. Activity Burn & Exercise Calculation
           _GuideCard(
             icon: Icons.fitness_center_outlined,
             iconColor: Colors.indigo,
-            title: '4. Activity Burn & Exercise Formulas',
-            subtitle: 'METs, speed auto-pace, and strength active/rest time',
+            title: '5. Activity Burn & Exercise Formulas',
+            subtitle: 'METs, speed auto-pace, and resistance active/rest time',
             children: [
               const _GuideParagraph(
                 heading: 'Real-Time MET Formula:',
@@ -226,6 +250,63 @@ class HealthGuideScreen extends StatelessWidget {
                 heading: 'Body Fat Conversion Reference:',
                 body:
                     '1 gram of human body fat stores approximately 7.7 kcal of energy. A 500 kcal daily deficit translates to ~65g of pure fat loss daily (~0.45 kg per week).',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 6. Scientific References & Sources
+          _GuideCard(
+            icon: Icons.menu_book,
+            iconColor: const Color(0xFF4ADE80),
+            title: '6. Scientific References & Sources',
+            subtitle: 'Peer-reviewed studies, clinical guidelines & databases',
+            children: [
+              Text(
+                'Tap any reference below to copy its source link to your clipboard:',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _ReferenceTile(
+                title: '1. WHO Expert Consultation on Asian BMI',
+                journal: 'The Lancet (2004)',
+                description:
+                    'Appropriate body-mass index for Asian populations and its implications for policy and intervention strategies.',
+                url: 'https://pubmed.ncbi.nlm.nih.gov/14726171/',
+              ),
+              const SizedBox(height: 10),
+              const _ReferenceTile(
+                title: '2. Henry Oxford BMR Equations',
+                journal: 'Public Health Nutrition (2005)',
+                description:
+                    'Basal metabolic rate studies in humans in different climatic and geographic zones, providing calibrated equations for Southeast Asian populations.',
+                url: 'https://pubmed.ncbi.nlm.nih.gov/16277825/',
+              ),
+              const SizedBox(height: 10),
+              const _ReferenceTile(
+                title: '3. Mifflin-St Jeor Resting Energy Equation',
+                journal: 'The American Journal of Clinical Nutrition (1990)',
+                description:
+                    'A new predictive equation for resting energy expenditure in healthy individuals, established as the global standard BMR equation.',
+                url: 'https://pubmed.ncbi.nlm.nih.gov/2305711/',
+              ),
+              const SizedBox(height: 10),
+              const _ReferenceTile(
+                title: '4. Compendium of Physical Activities (METs)',
+                journal: 'pacompendium.com',
+                description:
+                    'Comprehensive clinical standardized coding scheme for physical activity energy expenditure and Metabolic Equivalent of Task values.',
+                url: 'https://pacompendium.com/',
+              ),
+              const SizedBox(height: 10),
+              const _ReferenceTile(
+                title: '5. Malaysian Food Composition Database (MyFCD)',
+                journal: 'Ministry of Health Malaysia',
+                description:
+                    'Official nutritional database of authentic Malaysian foods, macronutrients, and portion sizes.',
+                url: 'https://myfcd.moh.gov.my/',
               ),
             ],
           ),
@@ -302,7 +383,7 @@ class _GuideParagraph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return CrossAxisAlignmentColumn(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -325,25 +406,6 @@ class _GuideParagraph extends StatelessWidget {
   }
 }
 
-class CrossAxisAlignmentColumn extends StatelessWidget {
-  final CrossAxisAlignment crossAxisAlignment;
-  final List<Widget> children;
-
-  const CrossAxisAlignmentColumn({
-    super.key,
-    required this.crossAxisAlignment,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: crossAxisAlignment,
-      children: children,
-    );
-  }
-}
-
 class _BmiRow extends StatelessWidget {
   final String category;
   final String range;
@@ -360,50 +422,156 @@ class _BmiRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: color.withAlpha(20),
+        color: color.withAlpha(15),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withAlpha(80)),
+        border: Border.all(color: color.withAlpha(60)),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              range,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
-              ),
-            ),
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  category,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                    fontSize: 13,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      category,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: color,
+                      ),
+                    ),
+                    Text(
+                      range,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   description,
-                  style: const TextStyle(fontSize: 11),
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ReferenceTile extends StatelessWidget {
+  final String title;
+  final String journal;
+  final String description;
+  final String url;
+
+  const _ReferenceTile({
+    required this.title,
+    required this.journal,
+    required this.description,
+    required this.url,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          await Clipboard.setData(ClipboardData(text: url));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Copied reference link: $url'),
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.40),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.50),
+              width: 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          journal,
+                          style: TextStyle(
+                            fontStyle: FontStyle.italic,
+                            fontSize: 11,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.copy,
+                    size: 16,
+                    color: colorScheme.primary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                url,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.primary,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

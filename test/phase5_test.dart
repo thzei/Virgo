@@ -432,8 +432,8 @@ void main() {
       // Verify search input neutral phrasing
       expect(find.text('Search Verified Food Library...'), findsOneWidget);
 
-      // Tapping + Add opens FoodSearchScreen with Recent Foods
-      await tester.tap(find.text('+ Add').first);
+      // Tapping Add opens FoodSearchScreen with Recent Foods
+      await tester.tap(find.text('Add').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 

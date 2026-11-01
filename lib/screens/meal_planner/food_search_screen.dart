@@ -22,9 +22,18 @@ class FoodSearchScreen extends ConsumerStatefulWidget {
 }
 
 class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
+  static const List<String> _kCategories = [
+    'Recommended',
+    'All Foods',
+    'Rice & Noodles',
+    'Protein & Mains',
+    'Snacks & Fruits',
+    'Drinks',
+  ];
+
   final _searchController = TextEditingController();
   final Set<String> _selectedDietaryFilters = {};
-  String _selectedCategory = 'For This Meal';
+  String _selectedCategory = 'Recommended';
   List<FoodItem> _foods = [];
   bool _isLoading = true;
 
@@ -66,9 +75,10 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     }
   }
 
-  bool _matchesCategory(FoodItem food) {
+  bool _isDrink(FoodItem food) {
     final nameLower = food.name.toLowerCase();
-    final isDrink = nameLower.contains('tea') ||
+    final portion = food.portionSize.toLowerCase();
+    return nameLower.contains('tea') ||
         nameLower.contains('teh') ||
         nameLower.contains('kopi') ||
         nameLower.contains('coffee') ||
@@ -76,90 +86,122 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
         nameLower.contains('soy milk') ||
         nameLower.contains('barley') ||
         nameLower.contains('juice') ||
+        nameLower.contains('jus') ||
+        nameLower.contains('water') ||
         nameLower.contains('ais') ||
         nameLower.contains('cham') ||
         nameLower.contains('drink') ||
-        food.portionSize.toLowerCase().contains('ml') ||
-        food.portionSize.toLowerCase().contains('cup') ||
-        food.portionSize.toLowerCase().contains('glass') ||
-        food.portionSize.toLowerCase().contains('mug');
+        portion.contains('ml') ||
+        portion.contains('cup') ||
+        portion.contains('glass') ||
+        portion.contains('mug');
+  }
 
+  bool _isRiceOrNoodles(FoodItem food) {
+    if (_isDrink(food)) return false;
+    final nameLower = food.name.toLowerCase();
+    return nameLower.contains('rice') ||
+        nameLower.contains('nasi') ||
+        nameLower.contains('mee') ||
+        nameLower.contains('kuey teow') ||
+        nameLower.contains('kway teow') ||
+        nameLower.contains('bihun') ||
+        nameLower.contains('bee hoon') ||
+        nameLower.contains('vermicelli') ||
+        nameLower.contains('noodles') ||
+        nameLower.contains('laksa') ||
+        nameLower.contains('porridge') ||
+        nameLower.contains('bubur') ||
+        nameLower.contains('pasta') ||
+        nameLower.contains('spaghetti');
+  }
+
+  bool _isProteinOrMains(FoodItem food) {
+    if (_isDrink(food) || _isRiceOrNoodles(food)) return false;
+    final nameLower = food.name.toLowerCase();
+    return food.protein >= 8.0 ||
+        nameLower.contains('chicken') ||
+        nameLower.contains('ayam') ||
+        nameLower.contains('fish') ||
+        nameLower.contains('ikan') ||
+        nameLower.contains('beef') ||
+        nameLower.contains('daging') ||
+        nameLower.contains('mutton') ||
+        nameLower.contains('kambing') ||
+        nameLower.contains('egg') ||
+        nameLower.contains('telur') ||
+        nameLower.contains('tofu') ||
+        nameLower.contains('tauhu') ||
+        nameLower.contains('tempeh') ||
+        nameLower.contains('dhal') ||
+        nameLower.contains('curry') ||
+        nameLower.contains('soup') ||
+        nameLower.contains('soto') ||
+        nameLower.contains('yong tau foo') ||
+        nameLower.contains('thali') ||
+        nameLower.contains('bak kut teh');
+  }
+
+  bool _isSnackOrFruit(FoodItem food) {
+    if (_isDrink(food) || _isRiceOrNoodles(food)) return false;
+    final nameLower = food.name.toLowerCase();
+    return nameLower.contains('banana') ||
+        nameLower.contains('pisang') ||
+        nameLower.contains('apple') ||
+        nameLower.contains('epal') ||
+        nameLower.contains('papaya') ||
+        nameLower.contains('betik') ||
+        nameLower.contains('guava') ||
+        nameLower.contains('jambu') ||
+        nameLower.contains('fruit') ||
+        nameLower.contains('buah') ||
+        nameLower.contains('toast') ||
+        nameLower.contains('roti') ||
+        nameLower.contains('thosai') ||
+        nameLower.contains('tosai') ||
+        nameLower.contains('idli') ||
+        nameLower.contains('pau') ||
+        nameLower.contains('karipap') ||
+        nameLower.contains('puff') ||
+        nameLower.contains('kuih') ||
+        nameLower.contains('popiah') ||
+        nameLower.contains('keropok') ||
+        nameLower.contains('tau foo fah') ||
+        nameLower.contains('almond') ||
+        nameLower.contains('nut') ||
+        nameLower.contains('peanut') ||
+        nameLower.contains('yogurt') ||
+        nameLower.contains('snack') ||
+        food.calories < 250.0;
+  }
+
+  bool _matchesCategory(FoodItem food) {
+    final profile = ref.watch(userProfileProvider).value;
     switch (_selectedCategory) {
-      case 'All':
+      case 'All Foods':
         return true;
       case 'Drinks':
-        return isDrink;
-      case 'Mains':
-        return !isDrink &&
-            (food.calories >= 250.0 ||
-                nameLower.contains('rice') ||
-                nameLower.contains('nasi') ||
-                nameLower.contains('mee') ||
-                nameLower.contains('noodles') ||
-                nameLower.contains('laksa') ||
-                nameLower.contains('curry') ||
-                nameLower.contains('fish') ||
-                nameLower.contains('chicken') ||
-                nameLower.contains('ayam') ||
-                nameLower.contains('dhal'));
-      case 'Light & Snacks':
-        return !isDrink &&
-            (food.calories < 250.0 ||
-                nameLower.contains('egg') ||
-                nameLower.contains('toast') ||
-                nameLower.contains('fruit') ||
-                nameLower.contains('snack') ||
-                nameLower.contains('yogurt') ||
-                nameLower.contains('banana') ||
-                nameLower.contains('nuts') ||
-                nameLower.contains('almond') ||
-                nameLower.contains('pudding') ||
-                nameLower.contains('popiah'));
-      case 'For This Meal':
+        return _isDrink(food);
+      case 'Rice & Noodles':
+        return _isRiceOrNoodles(food);
+      case 'Protein & Mains':
+        return _isProteinOrMains(food);
+      case 'Snacks & Fruits':
+        return _isSnackOrFruit(food);
+      case 'Recommended':
       default:
-        if (widget.mealSlot == MealSlot.lateSnack) {
-          return food.calories < 200.0 &&
-              (isDrink ||
-                  nameLower.contains('egg') ||
-                  nameLower.contains('yogurt') ||
-                  nameLower.contains('banana') ||
-                  nameLower.contains('almond') ||
-                  nameLower.contains('oats'));
+        if (profile != null) {
+          final recs = RecommendationEngine.recommendFoodsForSlot(
+            profile: profile,
+            slot: widget.mealSlot,
+            allFoods: _foods,
+            limit: 50,
+          );
+          if (recs.isNotEmpty) {
+            return recs.any((r) => r.id == food.id || r.name == food.name);
+          }
         }
-        if (widget.mealSlot == MealSlot.afternoonSnack) {
-          return food.calories < 300.0 ||
-              nameLower.contains('snack') ||
-              nameLower.contains('fruit') ||
-              nameLower.contains('tea') ||
-              nameLower.contains('kopi') ||
-              nameLower.contains('puff') ||
-              nameLower.contains('pudding') ||
-              nameLower.contains('popiah');
-        }
-        if (widget.mealSlot == MealSlot.breakfast) {
-          return nameLower.contains('nasi lemak') ||
-              nameLower.contains('roti') ||
-              nameLower.contains('tosai') ||
-              nameLower.contains('thosai') ||
-              nameLower.contains('idli') ||
-              nameLower.contains('toast') ||
-              nameLower.contains('egg') ||
-              nameLower.contains('oat') ||
-              nameLower.contains('kopi') ||
-              nameLower.contains('teh') ||
-              nameLower.contains('mee hoon') ||
-              nameLower.contains('dim sum') ||
-              food.calories <= 450.0;
-        }
-        return !isDrink &&
-            (food.calories >= 250.0 ||
-                nameLower.contains('rice') ||
-                nameLower.contains('nasi') ||
-                nameLower.contains('mee') ||
-                nameLower.contains('laksa') ||
-                nameLower.contains('fish') ||
-                nameLower.contains('chicken') ||
-                nameLower.contains('ayam'));
+        return true;
     }
   }
 
@@ -205,7 +247,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
             child: FilledButton.tonalIcon(
               onPressed: _openAddCustomFood,
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('+ Custom', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text('Custom', style: TextStyle(fontWeight: FontWeight.bold)),
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 shape: RoundedRectangleBorder(
@@ -254,16 +296,11 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(
               children: [
-                for (final cat in [
-                  'For This Meal',
-                  'All',
-                  'Mains',
-                  'Light & Snacks',
-                  'Drinks',
-                ])
+                for (final cat in _kCategories)
                   Padding(
                     padding: const EdgeInsets.only(right: 8.0),
                     child: FilterChip(
+                      showCheckmark: false,
                       label: Text(cat),
                       selected: _selectedCategory == cat,
                       onSelected: (bool selected) {
@@ -349,6 +386,8 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                               label: Text(
                                 '${rec.name} (${rec.calories.toStringAsFixed(0)} kcal)',
                                 style: const TextStyle(fontSize: 12),
+                                maxLines: 1,
+                                softWrap: false,
                               ),
                               onPressed: () => _onFoodTapped(rec),
                             ),
@@ -483,6 +522,7 @@ class _FilterChipWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSelected = selected.contains(tag);
     return FilterChip(
+      showCheckmark: false,
       label: Text(label),
       selected: isSelected,
       onSelected: (bool sel) {
@@ -731,6 +771,7 @@ class _PortionMultiplierDialogState
               children: [0.5, 1.0, 1.5, 2.0].map((s) {
                 final isSelected = (_servings - s).abs() < 0.05;
                 return ChoiceChip(
+                  showCheckmark: false,
                   label: Text('${s}x'),
                   selected: isSelected,
                   onSelected: (bool sel) {

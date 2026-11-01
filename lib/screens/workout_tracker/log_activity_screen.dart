@@ -101,11 +101,17 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
     bool isManualCalories = false;
     bool saveToLibrary = true;
 
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (dialogCtx) {
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (statefulCtx, setDialogState) {
+          builder: (statefulCtx, setSheetState) {
+            final theme = Theme.of(sheetCtx);
+            final colorScheme = theme.colorScheme;
+            final isDark = theme.brightness == Brightness.dark;
+
             double met = 5.0;
             if (intensity == 'Light') met = 3.0;
             if (intensity == 'Vigorous') met = 8.0;
@@ -114,16 +120,25 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                 double.tryParse(durationController.text.trim()) ?? 30.0;
             final autoKcal = (met * 3.5 * userWeightKg / 200.0) * duration;
 
-            return AlertDialog(
-              title: const Row(
-                children: [
-                  Icon(Icons.fitness_center, color: Color(0xFF38BDF8)),
-                  SizedBox(width: 8),
-                  Text('Custom Activity'),
-                ],
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
               ),
-              content: SizedBox(
-                width: double.maxFinite,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF12151E).withValues(alpha: 0.96)
+                      : const Color(0xFFFFFFFF).withValues(alpha: 0.96),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF242938)
+                        : const Color(0xFFE2E8F0),
+                    width: 1.0,
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 child: SingleChildScrollView(
                   child: Form(
                     key: formKey,
@@ -131,6 +146,45 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Drag Handle
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: colorScheme.outlineVariant,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.fitness_center,
+                                  color: colorScheme.primary,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Custom Activity',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close, size: 20),
+                              onPressed: () => Navigator.of(sheetCtx).pop(),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
                         TextFormField(
                           controller: nameController,
                           decoration: const InputDecoration(
@@ -166,7 +220,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                           ],
                           onChanged: (v) {
                             if (v != null) {
-                              setDialogState(() => category = v);
+                              setSheetState(() => category = v);
                             }
                           },
                         ),
@@ -179,7 +233,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                             suffixText: 'mins',
                           ),
                           keyboardType: TextInputType.number,
-                          onChanged: (_) => setDialogState(() {}),
+                          onChanged: (_) => setSheetState(() {}),
                           validator: (v) {
                             final n = int.tryParse(v?.trim() ?? '');
                             if (n == null || n <= 0 || n > 360) {
@@ -188,59 +242,105 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                             return null;
                           },
                         ),
-                        const SizedBox(height: 14),
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(
-                              value: false,
-                              label: Text('Auto (Intensity)'),
-                              icon: Icon(Icons.speed, size: 16),
+                        const SizedBox(height: 16),
+
+                        // Equal-width Glass Highlight Cards for Auto vs Manual
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _GlassHighlightCard(
+                                label: 'Auto (Intensity)',
+                                icon: Icons.speed,
+                                isSelected: !isManualCalories,
+                                onTap: () => setSheetState(
+                                  () => isManualCalories = false,
+                                ),
+                              ),
                             ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text('Direct (Manual kcal)'),
-                              icon: Icon(Icons.edit, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _GlassHighlightCard(
+                                label: 'Direct (Manual kcal)',
+                                icon: Icons.edit_note,
+                                isSelected: isManualCalories,
+                                onTap: () => setSheetState(
+                                  () => isManualCalories = true,
+                                ),
+                              ),
                             ),
                           ],
-                          selected: {isManualCalories},
-                          onSelectionChanged: (v) => setDialogState(
-                            () => isManualCalories = v.first,
-                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
+
                         if (!isManualCalories) ...[
-                          const Text(
-                            'Select Workout Intensity:',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          const SizedBox(height: 6),
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(
-                                value: 'Light',
-                                label: Text('Light'),
-                              ),
-                              ButtonSegment(
-                                value: 'Moderate',
-                                label: Text('Moderate'),
-                              ),
-                              ButtonSegment(
-                                value: 'Vigorous',
-                                label: Text('Vigorous'),
-                              ),
-                            ],
-                            selected: {intensity},
-                            onSelectionChanged: (v) => setDialogState(
-                              () => intensity = v.first,
+                          Text(
+                            'Workout Intensity:',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            'Estimated Burn: ~${autoKcal.toStringAsFixed(0)} kcal',
-                            style: const TextStyle(
-                              color: Color(0xFF38BDF8),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                          // Equal-width Glass Highlight Cards for Intensity (never wraps)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _GlassHighlightCard(
+                                  label: 'Light',
+                                  isSelected: intensity == 'Light',
+                                  onTap: () => setSheetState(
+                                    () => intensity = 'Light',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _GlassHighlightCard(
+                                  label: 'Moderate',
+                                  isSelected: intensity == 'Moderate',
+                                  onTap: () => setSheetState(
+                                    () => intensity = 'Moderate',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _GlassHighlightCard(
+                                  label: 'Vigorous',
+                                  isSelected: intensity == 'Vigorous',
+                                  onTap: () => setSheetState(
+                                    () => intensity = 'Vigorous',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department,
+                                  size: 18,
+                                  color: colorScheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Estimated Burn: ~${autoKcal.toStringAsFixed(0)} kcal',
+                                  style: TextStyle(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ] else ...[
@@ -265,73 +365,96 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                           ),
                         ],
                         const SizedBox(height: 12),
-                        CheckboxListTile(
+
+                        SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
                           title: const Text(
                             'Save to Activity Library',
-                            style: TextStyle(fontSize: 13),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Easily log this custom movement again anytime',
+                            style: TextStyle(fontSize: 11),
                           ),
                           value: saveToLibrary,
                           onChanged: (v) =>
-                              setDialogState(() => saveToLibrary = v ?? true),
+                              setSheetState(() => saveToLibrary = v),
+                        ),
+                        const SizedBox(height: 16),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.of(sheetCtx).pop(),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                icon: const Icon(Icons.check, size: 16),
+                                label: const Text('Log Workout'),
+                                onPressed: () async {
+                                  if (!formKey.currentState!.validate()) return;
+                                  final name = nameController.text.trim();
+                                  final durationVal = double.parse(
+                                    durationController.text.trim(),
+                                  );
+                                  final burned = isManualCalories
+                                      ? double.parse(
+                                          caloriesController.text.trim(),
+                                        )
+                                      : autoKcal;
+
+                                  if (saveToLibrary) {
+                                    await DatabaseHelper.instance.insertActivity(
+                                      Activity(
+                                        name: name,
+                                        category: category,
+                                        metValue: met,
+                                        targetFocus: 'balanced',
+                                        defaultMode: 'rounds',
+                                      ),
+                                    );
+                                  }
+
+                                  await ref
+                                      .read(dailyLogProvider.notifier)
+                                      .addActivityLog(
+                                        itemId: null,
+                                        name: name,
+                                        durationMinutes: durationVal,
+                                        caloriesBurned: burned,
+                                        exerciseMode: 'rounds',
+                                      );
+
+                                  if (sheetCtx.mounted) {
+                                    Navigator.of(sheetCtx).pop();
+                                  }
+                                  if (mounted) {
+                                    _loadActivities();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Logged "$name" (~${burned.toStringAsFixed(0)} kcal)',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate()) return;
-                    final name = nameController.text.trim();
-                    final durationVal =
-                        double.parse(durationController.text.trim());
-                    final burned = isManualCalories
-                        ? double.parse(caloriesController.text.trim())
-                        : autoKcal;
-
-                    if (saveToLibrary) {
-                      await DatabaseHelper.instance.insertActivity(
-                        Activity(
-                          name: name,
-                          category: category,
-                          metValue: met,
-                          targetFocus: 'balanced',
-                          defaultMode: 'rounds',
-                        ),
-                      );
-                    }
-
-                    await ref.read(dailyLogProvider.notifier).addActivityLog(
-                          itemId: null,
-                          name: name,
-                          durationMinutes: durationVal,
-                          caloriesBurned: burned,
-                          exerciseMode: 'rounds',
-                        );
-
-                    if (dialogCtx.mounted) {
-                      Navigator.of(dialogCtx).pop();
-                    }
-                    if (mounted) {
-                      _loadActivities();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Logged "$name" (~${burned.toStringAsFixed(0)} kcal)',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Log Workout'),
-                ),
-              ],
             );
           },
         );
@@ -1295,6 +1418,87 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
   }
 }
 
+class _GlassHighlightCard extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _GlassHighlightCard({
+    required this.label,
+    this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final selectedBg = colorScheme.primary.withValues(alpha: 0.18);
+    final unselectedBg = isDark
+        ? const Color(0xFF151821).withValues(alpha: 0.50)
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.50);
+
+    final selectedBorder = Border.all(color: colorScheme.primary, width: 1.5);
+    final unselectedBorder = Border.all(
+      color: isDark
+          ? const Color(0xFF242938)
+          : colorScheme.outlineVariant.withValues(alpha: 0.50),
+      width: 1.0,
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? selectedBg : unselectedBg,
+            borderRadius: BorderRadius.circular(12),
+            border: isSelected ? selectedBorder : unselectedBorder,
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CategoryFilterChip extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -1309,6 +1513,7 @@ class _CategoryFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilterChip(
+      showCheckmark: false,
       label: Text(label),
       selected: isSelected,
       onSelected: (_) => onSelected(),
@@ -1524,6 +1729,7 @@ class _SamsungHealthWorkoutSheetState
                   ),
                   const SizedBox(height: 6),
                   SegmentedButton<ExerciseMode>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(
                         value: ExerciseMode.distance,
@@ -1771,6 +1977,7 @@ class _SamsungHealthWorkoutSheetState
           children: [1.0, 3.0, 5.0, 10.0].map((d) {
             final isSelected = (_distanceKm - d).abs() < 0.1;
             return ChoiceChip(
+              showCheckmark: false,
               label: Text('${d.toInt()} km'),
               selected: isSelected,
               onSelected: (sel) {
@@ -1813,6 +2020,7 @@ class _SamsungHealthWorkoutSheetState
           children: [15, 28, 30, 45, 60].map((mins) {
             final isSelected = _distanceDurationMinutes == mins;
             return ChoiceChip(
+              showCheckmark: false,
               label: Text('$mins mins'),
               selected: isSelected,
               onSelected: (sel) {
@@ -1932,6 +2140,7 @@ class _SamsungHealthWorkoutSheetState
           children: [30, 45, 60, 90, 120].map((s) {
             final isSelected = _restSeconds == s;
             return ChoiceChip(
+              showCheckmark: false,
               label: Text('${s}s'),
               selected: isSelected,
               onSelected: (sel) {
@@ -1984,6 +2193,7 @@ class _SamsungHealthWorkoutSheetState
             children: [300, 500, 1000, 1500].map((skips) {
               final isSelected = _skipsCount == skips;
               return ChoiceChip(
+                showCheckmark: false,
                 label: Text('$skips'),
                 selected: isSelected,
                 onSelected: (sel) {
@@ -2008,6 +2218,7 @@ class _SamsungHealthWorkoutSheetState
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             SegmentedButton<String>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: 'casual', label: Text('Casual (4.5)')),
                 ButtonSegment(

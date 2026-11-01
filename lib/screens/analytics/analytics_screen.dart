@@ -356,6 +356,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: SegmentedButton<SummaryTimeframe>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: SummaryTimeframe.day,

@@ -121,7 +121,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         iconColor: Color(0xFFFB923C),
         title: 'Balanced Plate & 5 Meal Slots',
         subtitle:
-            'Structure your nutrition into 5 distinct meal slots with the authentic Malaysian MOH Suku Suku Separuh (Quarter-Quarter-Half) plate architecture.',
+            'Structure your daily nutrition across 5 time-aware meal slots with automatic macro tracking tailored to your goal.',
       ),
       const _IntroSlideData(
         icon: Icons.fitness_center_rounded,
@@ -314,6 +314,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const _SectionLabel(label: 'Gender'),
                 const SizedBox(height: 8),
                 SegmentedButton<Gender>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(
                       value: Gender.male,
@@ -438,23 +439,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const _SectionLabel(label: 'Goal'),
                 const SizedBox(height: 8),
                 SegmentedButton<FitnessGoal>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(
                       value: FitnessGoal.weightGain,
-                      label: Text('Muscle\nFocus'),
+                      label: Text('Muscle', maxLines: 1),
                     ),
                     ButtonSegment(
                       value: FitnessGoal.weightLoss,
-                      label: Text('Stamina\nFocus'),
+                      label: Text('Stamina', maxLines: 1),
                     ),
                     ButtonSegment(
                       value: FitnessGoal.maintenance,
-                      label: Text('Balanced /\nHealthy'),
+                      label: Text('Balanced', maxLines: 1),
                     ),
                   ],
                   selected: {_goal},
                   onSelectionChanged: (v) =>
                       setState(() => _goal = v.first),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _getGoalDescription(_goal),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 16),
 
@@ -491,20 +500,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const _SectionLabel(label: 'User Type'),
                 const SizedBox(height: 8),
                 SegmentedButton<CalculationProfile>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(
                       value: CalculationProfile.asianStandard,
-                      label: Text('Asian Standard'),
+                      label: Text('Asian', maxLines: 1),
                       icon: Icon(Icons.location_on_outlined),
                     ),
                     ButtonSegment(
                       value: CalculationProfile.globalWho,
-                      label: Text('Global (WHO)'),
+                      label: Text('Global', maxLines: 1),
                       icon: Icon(Icons.public_outlined),
                     ),
                     ButtonSegment(
                       value: CalculationProfile.athlete,
-                      label: Text('Athlete'),
+                      label: Text('Athlete', maxLines: 1),
                       icon: Icon(Icons.sports_gymnastics),
                     ),
                   ],
@@ -514,14 +524,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     _isAthlete = v.first == CalculationProfile.athlete;
                   }),
                 ),
-                const SizedBox(height: 8),
-                if (_calculationProfile == CalculationProfile.athlete) ...[
-                  Text(
-                    'Athlete mode uses Lean Body Mass to calculate resting burn.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                const SizedBox(height: 6),
+                Text(
+                  _getProfileDescription(_calculationProfile),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
+                ),
+                if (_calculationProfile == CalculationProfile.athlete) ...[
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _bodyFatController,
@@ -550,20 +560,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       return null;
                     },
                   ),
-                ] else if (_calculationProfile == CalculationProfile.globalWho)
-                  Text(
-                    'Global mode uses WHO international standards and cutoffs.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Text(
-                    'Asian Standard uses regionally calibrated metabolic baselines.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                ],
                 const SizedBox(height: 24),
 
                 // --- Submit ---
@@ -583,6 +580,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ),
       ),
     );
+  }
+
+  String _getGoalDescription(FitnessGoal goal) {
+    switch (goal) {
+      case FitnessGoal.weightGain:
+        return 'High-protein calorie surplus for hypertrophy';
+      case FitnessGoal.weightLoss:
+        return 'Endurance-focused calorie & carbohydrate balance';
+      case FitnessGoal.maintenance:
+        return 'Balanced 50/25/25 macro split for daily health';
+    }
+  }
+
+  String _getProfileDescription(CalculationProfile profile) {
+    switch (profile) {
+      case CalculationProfile.asianStandard:
+        return 'Asian MOH standard (Henry Oxford BMR & 18.5–22.9 BMI cutoffs)';
+      case CalculationProfile.globalWho:
+        return 'Global WHO standard (Mifflin-St Jeor BMR & 18.5–24.9 BMI cutoffs)';
+      case CalculationProfile.athlete:
+        return 'Athlete Lean Mass standard (Katch-McArdle BMR with Body Fat %)';
+    }
   }
 }
 
@@ -633,6 +652,7 @@ class _DietChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSelected = selected.contains(value);
     return FilterChip(
+      showCheckmark: false,
       label: Text(label),
       selected: isSelected,
       onSelected: (bool sel) {

@@ -11,6 +11,7 @@ import '../../core/services/backup_service.dart';
 import '../../core/utils/biometric_calculator.dart';
 import '../../models/user_profile.dart';
 import '../../providers/daily_log_provider.dart';
+import '../../providers/theme_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../onboarding/onboarding_screen.dart';
 import 'health_guide_screen.dart';
@@ -637,6 +638,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: [
                         // Gender
                         SegmentedButton<Gender>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(
                               value: Gender.male,
@@ -755,23 +757,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: 6),
                         SegmentedButton<FitnessGoal>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(
                               value: FitnessGoal.weightGain,
-                              label: Text('Muscle\n(+400)'),
+                              label: Text('Muscle', maxLines: 1),
                             ),
                             ButtonSegment(
                               value: FitnessGoal.weightLoss,
-                              label: Text('Stamina\n(-400)'),
+                              label: Text('Stamina', maxLines: 1),
                             ),
                             ButtonSegment(
                               value: FitnessGoal.maintenance,
-                              label: Text('Balanced\n(Plate Split)'),
+                              label: Text('Balanced', maxLines: 1),
                             ),
                           ],
                           selected: {_goal},
                           onSelectionChanged: (v) =>
                               setState(() => _goal = v.first),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _getGoalDescription(_goal),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 16),
 
@@ -782,20 +792,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: 6),
                         SegmentedButton<CalculationProfile>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(
                               value: CalculationProfile.asianStandard,
-                              label: Text('Asian Standard'),
+                              label: Text('Asian', maxLines: 1),
                               icon: Icon(Icons.location_on_outlined),
                             ),
                             ButtonSegment(
                               value: CalculationProfile.globalWho,
-                              label: Text('Global (WHO)'),
+                              label: Text('Global', maxLines: 1),
                               icon: Icon(Icons.public_outlined),
                             ),
                             ButtonSegment(
                               value: CalculationProfile.athlete,
-                              label: Text('Athlete'),
+                              label: Text('Athlete', maxLines: 1),
                               icon: Icon(Icons.fitness_center),
                             ),
                           ],
@@ -803,6 +814,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onSelectionChanged: (v) => setState(() {
                             _calculationProfile = v.first;
                           }),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _getProfileDescription(_calculationProfile),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         if (_calculationProfile ==
                             CalculationProfile.athlete) ...[
@@ -836,6 +854,56 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onPressed: _saveBiometrics,
                           icon: const Icon(Icons.save),
                           label: const Text('Save Biometrics'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // --- Appearance & Theme Section ---
+                  _SectionCard(
+                    title: 'Appearance & Theme',
+                    icon: Icons.palette_outlined,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Theme Mode:',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<AppThemeMode>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: AppThemeMode.amoledDark,
+                              label: Text('AMOLED Dark', maxLines: 1),
+                              icon: Icon(Icons.dark_mode_outlined),
+                            ),
+                            ButtonSegment(
+                              value: AppThemeMode.cleanLight,
+                              label: Text('Clean Light', maxLines: 1),
+                              icon: Icon(Icons.light_mode_outlined),
+                            ),
+                            ButtonSegment(
+                              value: AppThemeMode.system,
+                              label: Text('System', maxLines: 1),
+                              icon: Icon(Icons.brightness_auto_outlined),
+                            ),
+                          ],
+                          selected: {ref.watch(themeModeProvider)},
+                          onSelectionChanged: (v) {
+                            ref
+                                .read(themeModeProvider.notifier)
+                                .setThemeMode(v.first);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _getThemeModeDescription(ref.watch(themeModeProvider)),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -935,6 +1003,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         },
       ),
     );
+  }
+
+  String _getGoalDescription(FitnessGoal goal) {
+    switch (goal) {
+      case FitnessGoal.weightGain:
+        return 'High-protein calorie surplus for hypertrophy';
+      case FitnessGoal.weightLoss:
+        return 'Endurance-focused calorie & carbohydrate balance';
+      case FitnessGoal.maintenance:
+        return 'Balanced 50/25/25 macro split for daily health';
+    }
+  }
+
+  String _getProfileDescription(CalculationProfile profile) {
+    switch (profile) {
+      case CalculationProfile.asianStandard:
+        return 'Asian MOH standard (Henry Oxford BMR & 18.5–22.9 BMI cutoffs)';
+      case CalculationProfile.globalWho:
+        return 'Global WHO standard (Mifflin-St Jeor BMR & 18.5–24.9 BMI cutoffs)';
+      case CalculationProfile.athlete:
+        return 'Athlete Lean Mass standard (Katch-McArdle BMR with Body Fat %)';
+    }
+  }
+
+  String _getThemeModeDescription(AppThemeMode mode) {
+    switch (mode) {
+      case AppThemeMode.amoledDark:
+        return 'True black (#000000) background with subtle glass surfaces and emerald accents.';
+      case AppThemeMode.cleanLight:
+        return 'Clean alabaster (#F4F6F9) background with bright glass cards.';
+      case AppThemeMode.system:
+        return 'Matches your device system dark or light appearance.';
+    }
   }
 }
 

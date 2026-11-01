@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/daily_log.dart';
-import '../../models/food_item.dart';
 import '../../models/meal_slot.dart';
 import '../../models/user_profile.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/user_profile_provider.dart';
-import 'add_custom_food_dialog.dart';
 import 'food_search_screen.dart';
 
 export 'food_search_screen.dart' show PortionMultiplierDialog;
@@ -46,18 +44,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     );
   }
 
-  Future<void> _openAddCustomFood() async {
-    final newFood = await showDialog<FoodItem?>(
-      context: context,
-      builder: (_) => const AddCustomFoodDialog(),
-    );
-    if (newFood != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Added "${newFood.name}" to custom foods')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -94,13 +80,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Meals & Nutrition'),
-        actions: [
-          IconButton(
-            tooltip: 'Add Custom Food',
-            icon: const Icon(Icons.add),
-            onPressed: _openAddCustomFood,
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -513,7 +492,7 @@ class _MealSlotSectionCard extends StatelessWidget {
                       ),
                       onPressed: onAddPressed,
                       icon: const Icon(Icons.add, size: 14),
-                      label: const Text('+ Add', style: TextStyle(fontSize: 12)),
+                      label: const Text('Add', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
