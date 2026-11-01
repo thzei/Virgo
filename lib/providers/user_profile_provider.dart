@@ -76,20 +76,27 @@ final bmiProvider = Provider<double>((ref) {
   }
 });
 
-/// Current MOH BMI category derived from BMI.
+/// Current BMI category derived from BMI and CalculationProfile.
 final bmiCategoryProvider = Provider<BmiCategory>((ref) {
   final bmi = ref.watch(bmiProvider);
+  final profile = ref.watch(userProfileProvider).value;
+  if (profile?.calculationProfile == CalculationProfile.globalWho) {
+    return BiometricCalculator.getWhoBmiCategory(bmi);
+  }
   return BiometricCalculator.getMohBmiCategory(bmi);
 });
 
-/// BMR calculated using Henry Oxford (Casual) or Katch-McArdle (Athlete).
+/// BMR calculated using selected CalculationProfile (Henry Oxford, Mifflin-St Jeor, or Katch-McArdle).
 final bmrProvider = Provider<double>((ref) {
   final profileAsync = ref.watch(userProfileProvider);
   final profile = profileAsync.value;
   if (profile == null) return 0.0;
 
   try {
-    if (profile.isAthlete && profile.bodyFatPercentage != null) {
+    if ((profile.isAthlete ||
+            profile.calculationProfile == CalculationProfile.athlete) &&
+        profile.bodyFatPercentage != null &&
+        profile.bodyFatPercentage! > 0) {
       final lbm = BiometricCalculator.calculateLeanBodyMass(
         weightKg: profile.weightKg,
         bodyFatPercentage: profile.bodyFatPercentage!,
@@ -98,11 +105,23 @@ final bmrProvider = Provider<double>((ref) {
         leanBodyMassKg: lbm,
       );
     }
-    return BiometricCalculator.calculateHenryOxfordBmr(
-      gender: profile.gender,
-      age: profile.age,
-      weightKg: profile.weightKg,
-    );
+
+    switch (profile.calculationProfile) {
+      case CalculationProfile.asianStandard:
+      case CalculationProfile.athlete:
+        return BiometricCalculator.calculateHenryOxfordBmr(
+          gender: profile.gender,
+          age: profile.age,
+          weightKg: profile.weightKg,
+        );
+      case CalculationProfile.globalWho:
+        return BiometricCalculator.calculateMifflinStJeorBmr(
+          gender: profile.gender,
+          age: profile.age,
+          weightKg: profile.weightKg,
+          heightCm: profile.heightCm,
+        );
+    }
   } catch (_) {
     return 0.0;
   }

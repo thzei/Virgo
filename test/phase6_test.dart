@@ -86,13 +86,19 @@ void main() {
       final activities = await db.query('activities');
       expect(activities.length, greaterThanOrEqualTo(27));
 
-      final gymActs = activities.where((a) => a['category'] == 'gym').toList();
-      final calisthenicsActs =
-          activities.where((a) => a['category'] == 'calisthenics').toList();
-      final cardioActs =
-          activities.where((a) => a['category'] == 'cardio').toList();
-      final sportsActs =
-          activities.where((a) => a['category'] == 'sports').toList();
+      final gymActs = activities
+          .where((a) => (a['category'] as String).toLowerCase() == 'gym')
+          .toList();
+      final calisthenicsActs = activities
+          .where((a) =>
+              (a['category'] as String).toLowerCase() == 'calisthenics')
+          .toList();
+      final cardioActs = activities
+          .where((a) => (a['category'] as String).toLowerCase() == 'cardio')
+          .toList();
+      final sportsActs = activities
+          .where((a) => (a['category'] as String).toLowerCase() == 'sports')
+          .toList();
 
       expect(gymActs.length, greaterThanOrEqualTo(8));
       expect(calisthenicsActs.length, greaterThanOrEqualTo(7));

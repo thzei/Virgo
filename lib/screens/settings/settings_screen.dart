@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/utils/biometric_calculator.dart';
@@ -30,7 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Gender _gender = Gender.male;
   ActivityLevel _activityLevel = ActivityLevel.sedentary;
   FitnessGoal _goal = FitnessGoal.maintenance;
-  bool _isAthlete = false;
+  CalculationProfile _calculationProfile = CalculationProfile.asianStandard;
   final Set<String> _dietaryPreferences = {};
 
   bool _isInitialized = false;
@@ -60,7 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _gender = profile.gender;
     _activityLevel = profile.activityLevel;
     _goal = profile.goal;
-    _isAthlete = profile.isAthlete;
+    _calculationProfile = profile.calculationProfile;
     _dietaryPreferences.clear();
     _dietaryPreferences.addAll(profile.dietaryPreferences);
 
@@ -79,7 +82,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final age = int.tryParse(_ageController.text.trim()) ?? 25;
     final heightCm = double.tryParse(_heightController.text.trim()) ?? 170.0;
     final weightKg = double.tryParse(_weightController.text.trim()) ?? 65.0;
-    final bodyFat = _isAthlete && _bodyFatController.text.trim().isNotEmpty
+    final bodyFat = _calculationProfile == CalculationProfile.athlete &&
+            _bodyFatController.text.trim().isNotEmpty
         ? double.tryParse(_bodyFatController.text.trim())
         : null;
 
@@ -92,14 +96,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       goal: _goal,
       bodyFatPercentage: bodyFat,
       dietaryPreferences: _dietaryPreferences.toList(growable: false),
-      isAthlete: _isAthlete,
+      calculationProfile: _calculationProfile,
+      isAthlete: _calculationProfile == CalculationProfile.athlete,
     );
 
     await ref.read(userProfileProvider.notifier).saveProfile(updatedProfile);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Biometric profile updated successfully!')),
+        const SnackBar(
+          content: Text('Biometric profile updated successfully!'),
+        ),
       );
     }
   }
@@ -108,10 +115,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _isExporting = true);
     try {
       final profile = ref.read(userProfileProvider).value;
-      await BackupService.shareBackup(
+      final file = await BackupService.exportToFile(
         profile: profile,
         db: DatabaseHelper.instance,
       );
+      if (!mounted) return;
+      _showExportSuccessModal(file);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -123,91 +132,374 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _showRestoreDialog() async {
-    final textController = TextEditingController();
+  void _showExportSuccessModal(File file) {
+    final fileName = file.path.split(Platform.pathSeparator).last;
+    final fileSizeKb = (file.lengthSync() / 1024).toStringAsFixed(1);
 
-    // Check for recent local backup files in app documents dir
-    File? latestFile;
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Row(
+                children: [
+                  Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 28),
+                  SizedBox(width: 10),
+                  Text(
+                    'Backup Saved Successfully',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withAlpha(90),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      fileName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Size: $fileSizeKb KB',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Saved to:\n${file.path}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Backup saved locally: $fileName'),
+                          ),
+                        );
+                      },
+                      child: const Text('Done (Saved Locally)'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.share, size: 16),
+                      label: const Text('Share / Send File'),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            files: [
+                              XFile(file.path, mimeType: 'application/json'),
+                            ],
+                            subject: 'Virgo Fitness Backup ($fileName)',
+                            text:
+                                'Virgo Fitness and Diet Tracker offline backup JSON.',
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showRestoreDialog() async {
+    List<File> localBackups = [];
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final files = dir
+      localBackups = dir
           .listSync()
           .whereType<File>()
-          .where((f) => f.path.contains('virgo_backup_'))
+          .where((f) {
+            final name = f.path.split(Platform.pathSeparator).last;
+            return name.startsWith('virgo_backup_') && name.endsWith('.json');
+          })
           .toList()
-        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-
-      if (files.isNotEmpty) {
-        latestFile = files.first;
-      }
+        ..sort(
+          (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+        );
     } catch (_) {}
 
     if (!mounted) return;
 
-    await showDialog<void>(
+    final textController = TextEditingController();
+
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Restore Backup (JSON)'),
-          content: SizedBox(
-            width: double.maxFinite,
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+            ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (latestFile != null) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.history, color: Colors.teal),
-                      title: const Text('Restore Latest Local Backup'),
-                      subtitle: Text(
-                        latestFile.path.split(Platform.pathSeparator).last,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      trailing: FilledButton.tonal(
-                        child: const Text('Restore'),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          final content = await latestFile!.readAsString();
-                          await _performRestore(content);
-                        },
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const Divider(height: 24),
-                  ],
-                  const Text(
-                    'Or paste backup JSON content below:',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: textController,
-                    maxLines: 6,
-                    decoration: const InputDecoration(
-                      hintText: 'Paste valid Virgo backup JSON here...',
-                      border: OutlineInputBorder(),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Restore Virgo Data',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Restore from a file on your device or a previously saved backup.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Option 1: Pick from Device
+                  Card(
+                    elevation: 0,
+                    color: Theme.of(ctx)
+                        .colorScheme
+                        .primaryContainer
+                        .withAlpha(50),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color:
+                            Theme.of(ctx).colorScheme.primary.withAlpha(100),
+                      ),
+                    ),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            Theme.of(ctx).colorScheme.primaryContainer,
+                        child: Icon(
+                          Icons.folder_open,
+                          color: Theme.of(ctx).colorScheme.primary,
+                        ),
+                      ),
+                      title: const Text(
+                        'Pick .json File from Device',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Select backup from Downloads or internal storage',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        try {
+                          final pickedFiles = await FilePicker.pickFiles(
+                            type: FileType.custom,
+                            allowedExtensions: ['json'],
+                          );
+                          if (pickedFiles.isNotEmpty &&
+                              pickedFiles.first.path != null) {
+                            final file = File(pickedFiles.first.path!);
+                            final content = await file.readAsString();
+                            await _performRestore(content);
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('File pick failed: $e'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Option 2: Locally Saved Backups
+                  if (localBackups.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        const Icon(Icons.history, size: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Locally Saved Backups (${localBackups.length})',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...localBackups.take(5).map((file) {
+                      final name =
+                          file.path.split(Platform.pathSeparator).last;
+                      final modDate = file.lastModifiedSync();
+                      final dateStr =
+                          DateFormat('yyyy-MM-dd HH:mm').format(modDate);
+                      final sizeKb =
+                          (file.lengthSync() / 1024).toStringAsFixed(1);
+
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        elevation: 0.5,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: ListTile(
+                          dense: true,
+                          title: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '$dateStr • $sizeKb KB',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            child: const Text(
+                              'Restore',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                            onPressed: () async {
+                              Navigator.of(ctx).pop();
+                              final content = await file.readAsString();
+                              await _performRestore(content);
+                            },
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Option 3: Manual JSON Text Paste
+                  Theme(
+                    data: Theme.of(ctx)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Or paste JSON string manually',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      children: [
+                        TextField(
+                          controller: textController,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            hintText:
+                                'Paste valid Virgo backup JSON here...',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonal(
+                            onPressed: () async {
+                              final text = textController.text.trim();
+                              if (text.isEmpty) return;
+                              Navigator.of(ctx).pop();
+                              await _performRestore(text);
+                            },
+                            child: const Text('Restore from Paste'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              child: const Text('Restore JSON'),
-              onPressed: () async {
-                final text = textController.text.trim();
-                if (text.isEmpty) return;
-                Navigator.of(ctx).pop();
-                await _performRestore(text);
-              },
-            ),
-          ],
         );
       },
     );
@@ -483,25 +775,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Casual vs Athlete
-                        SegmentedButton<bool>(
+                        // Calculation Profile
+                        const Text(
+                          'Calculation Profile:',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        SegmentedButton<CalculationProfile>(
                           segments: const [
                             ButtonSegment(
-                              value: false,
-                              label: Text('Casual (Henry Oxford)'),
-                              icon: Icon(Icons.directions_walk),
+                              value: CalculationProfile.asianStandard,
+                              label: Text('Asian Standard'),
+                              icon: Icon(Icons.location_on_outlined),
                             ),
                             ButtonSegment(
-                              value: true,
-                              label: Text('Athlete (Katch-McArdle)'),
+                              value: CalculationProfile.globalWho,
+                              label: Text('Global (WHO)'),
+                              icon: Icon(Icons.public_outlined),
+                            ),
+                            ButtonSegment(
+                              value: CalculationProfile.athlete,
+                              label: Text('Athlete'),
                               icon: Icon(Icons.fitness_center),
                             ),
                           ],
-                          selected: {_isAthlete},
-                          onSelectionChanged: (v) =>
-                              setState(() => _isAthlete = v.first),
+                          selected: {_calculationProfile},
+                          onSelectionChanged: (v) => setState(() {
+                            _calculationProfile = v.first;
+                          }),
                         ),
-                        if (_isAthlete) ...[
+                        if (_calculationProfile ==
+                            CalculationProfile.athlete) ...[
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _bodyFatController,
@@ -510,9 +814,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               prefixIcon: Icon(Icons.percent),
                               border: OutlineInputBorder(),
                             ),
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                             validator: (v) {
-                              if (!_isAthlete) return null;
+                              if (_calculationProfile !=
+                                  CalculationProfile.athlete) {
+                                return null;
+                              }
                               final bf = double.tryParse(v?.trim() ?? '');
                               if (bf == null || bf < 3 || bf > 60) {
                                 return 'Enter 3% - 60%';

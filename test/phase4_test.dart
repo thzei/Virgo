@@ -271,7 +271,7 @@ void main() {
       expect(find.text('Dashboard'), findsOneWidget);
       expect(find.text('Meals'), findsOneWidget);
       expect(find.text('Workouts'), findsOneWidget);
-      expect(find.text('Analytics'), findsOneWidget);
+      expect(find.text('Summary'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
 
       // Tap on Settings tab (index 4)
@@ -347,7 +347,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Analytics & History'), findsOneWidget);
+      expect(find.text('Summary'), findsOneWidget);
       expect(find.text('7-Day Calorie Balance'), findsOneWidget);
       expect(find.text('Macro Balance'), findsOneWidget);
       expect(find.text('Balanced Plate'), findsOneWidget);

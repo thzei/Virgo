@@ -327,7 +327,22 @@ class DatabaseHelper {
 
     await _createIndexes(db);
 
-    // Deduplicate any pre-existing duplicate foods and activities
+    // Deduplicate and normalize pre-existing foods and activities
+    await db.execute('''
+      UPDATE foods SET name = 'Steamed Fish with Rice & Ulam' WHERE name LIKE '%Balanced Plate Split%';
+    ''');
+    await db.execute('''
+      UPDATE activities SET category = 'Gym' WHERE LOWER(category) = 'gym';
+    ''');
+    await db.execute('''
+      UPDATE activities SET category = 'Calisthenics' WHERE LOWER(category) = 'calisthenics';
+    ''');
+    await db.execute('''
+      UPDATE activities SET category = 'Cardio' WHERE LOWER(category) IN ('cardio', 'walking');
+    ''');
+    await db.execute('''
+      UPDATE activities SET category = 'Sports' WHERE LOWER(category) IN ('sports', 'hiit');
+    ''');
     await db.execute('''
       DELETE FROM foods WHERE id NOT IN (
         SELECT MIN(id) FROM foods GROUP BY name, is_custom
@@ -335,7 +350,7 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       DELETE FROM activities WHERE id NOT IN (
-        SELECT MIN(id) FROM activities GROUP BY name, category
+        SELECT MIN(id) FROM activities GROUP BY name
       )
     ''');
 
@@ -526,7 +541,7 @@ class DatabaseHelper {
         'dietary_tags': 'halal,lactose_free',
       },
       {
-        'name': 'Balanced Plate Split (Rice, Steamed Fish, Ulam)',
+        'name': 'Steamed Fish with Rice & Ulam',
         'portion_size': '1 plate (350g)',
         'calories': 430.0,
         'protein': 35.0,
@@ -781,6 +796,56 @@ class DatabaseHelper {
         'is_custom': 0,
         'dietary_tags': 'halal,vegetarian,lactose_free',
       },
+      {
+        'name': 'Warm Soy Milk',
+        'portion_size': '1 mug (250ml)',
+        'calories': 95.0,
+        'protein': 7.0,
+        'carbs': 11.0,
+        'fat': 2.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Greek Yogurt',
+        'portion_size': '1 cup (150g)',
+        'calories': 130.0,
+        'protein': 15.0,
+        'carbs': 6.0,
+        'fat': 4.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian',
+      },
+      {
+        'name': 'Hard Boiled Egg',
+        'portion_size': '1 large egg (50g)',
+        'calories': 78.0,
+        'protein': 6.5,
+        'carbs': 0.6,
+        'fat': 5.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Banana',
+        'portion_size': '1 medium (118g)',
+        'calories': 105.0,
+        'protein': 1.3,
+        'carbs': 27.0,
+        'fat': 0.3,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Almonds',
+        'portion_size': '1 handful (28g / 23 nuts)',
+        'calories': 164.0,
+        'protein': 6.0,
+        'carbs': 6.0,
+        'fat': 14.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
     ];
 
     final existingFoods = await db.query(
@@ -801,56 +866,56 @@ class DatabaseHelper {
       // ─── 1. GYM & RESISTANCE (Strength Mode) ───
       {
         'name': 'Barbell Squat',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 6.0,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Flat Bench Press',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 5.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Barbell Deadlift',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 6.0,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Overhead Press',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 5.0,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Lat Pulldown',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 4.8,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Dumbbell Bicep Curls',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 4.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Tricep Pushdown',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 4.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Leg Press',
-        'category': 'gym',
+        'category': 'Gym',
         'met_value': 5.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
@@ -859,49 +924,49 @@ class DatabaseHelper {
       // ─── 2. CALISTHENICS (Strength Mode) ───
       {
         'name': 'Standard Push-ups',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 5.0,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Diamond Push-ups',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 5.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Bodyweight Air Squats',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 5.0,
         'target_focus': 'balanced',
         'default_mode': 'strength',
       },
       {
         'name': 'Walking Lunges',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 5.2,
         'target_focus': 'balanced',
         'default_mode': 'strength',
       },
       {
         'name': 'Pull-ups',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 6.5,
         'target_focus': 'muscle',
         'default_mode': 'strength',
       },
       {
         'name': 'Core Plank',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 3.8,
         'target_focus': 'balanced',
         'default_mode': 'strength',
       },
       {
         'name': 'Dips',
-        'category': 'calisthenics',
+        'category': 'Calisthenics',
         'met_value': 5.8,
         'target_focus': 'muscle',
         'default_mode': 'strength',
@@ -910,42 +975,42 @@ class DatabaseHelper {
       // ─── 3. CARDIO (Distance Mode) ───
       {
         'name': 'Outdoor Running',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 8.5,
         'target_focus': 'stamina',
         'default_mode': 'distance',
       },
       {
         'name': 'Treadmill Run',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 8.0,
         'target_focus': 'stamina',
         'default_mode': 'distance',
       },
       {
         'name': 'Outdoor Road Cycling',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 7.5,
         'target_focus': 'stamina',
         'default_mode': 'distance',
       },
       {
         'name': 'Stationary Bike',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 6.8,
         'target_focus': 'stamina',
         'default_mode': 'distance',
       },
       {
         'name': 'Brisk Walking',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 3.8,
         'target_focus': 'balanced',
         'default_mode': 'distance',
       },
       {
         'name': 'Rowing Machine',
-        'category': 'cardio',
+        'category': 'Cardio',
         'met_value': 7.0,
         'target_focus': 'stamina',
         'default_mode': 'distance',
@@ -954,42 +1019,42 @@ class DatabaseHelper {
       // ─── 4. SPORTS & HIIT (Rounds Mode) ───
       {
         'name': 'Badminton (Match/Casual)',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 5.5,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
       },
       {
         'name': 'Jump Rope',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 11.8,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
       },
       {
         'name': 'Futsal / Football',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 8.0,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
       },
       {
         'name': 'Basketball',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 7.5,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
       },
       {
         'name': 'Boxing',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 7.8,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
       },
       {
         'name': 'HIIT Circuit',
-        'category': 'sports',
+        'category': 'Sports',
         'met_value': 8.0,
         'target_focus': 'stamina',
         'default_mode': 'rounds',
@@ -998,15 +1063,15 @@ class DatabaseHelper {
 
     final existingActs = await db.query(
       'activities',
-      columns: ['name', 'category'],
+      columns: ['name'],
     );
-    final existingActKeys = existingActs
-        .map((a) => '${a['name']}_${a['category']}')
+    final existingActNames = existingActs
+        .map((a) => (a['name'] as String).toLowerCase())
         .toSet();
 
     for (final act in defaultActivities) {
-      if (!existingActKeys.contains('${act['name']}_${act['category']}')) {
-        batch.insert('activities', act);
+      if (!existingActNames.contains((act['name'] as String).toLowerCase())) {
+        batch.insert('activities', act, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     }
 
@@ -1038,7 +1103,11 @@ class DatabaseHelper {
   Future<int> insertFood(FoodItem food) async {
     final db = await database;
     final map = food.toMap();
-    return await db.insert('foods', map);
+    return await db.insert(
+      'foods',
+      map,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   /// Retrieves a food item by its ID.
@@ -1130,7 +1199,11 @@ class DatabaseHelper {
   /// Inserts a new activity.
   Future<int> insertActivity(Activity activity) async {
     final db = await database;
-    return await db.insert('activities', activity.toMap());
+    return await db.insert(
+      'activities',
+      activity.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   /// Retrieves an activity by ID.
@@ -1155,13 +1228,13 @@ class DatabaseHelper {
     return res.map(Activity.fromMap).toList(growable: false);
   }
 
-  /// Returns all activities in a specific category ('gym', 'calisthenics', 'cardio', 'sports').
+  /// Returns all activities in a specific category ('Gym', 'Calisthenics', 'Cardio', 'Sports').
   Future<List<Activity>> getActivitiesByCategory(String category) async {
     final db = await database;
     final res = await db.query(
       'activities',
-      where: 'category = ?',
-      whereArgs: [category.toLowerCase()],
+      where: 'category = ? COLLATE NOCASE',
+      whereArgs: [category],
       orderBy: 'name ASC',
     );
     return res.map(Activity.fromMap).toList(growable: false);
@@ -1177,8 +1250,8 @@ class DatabaseHelper {
     final conditions = <String>['name LIKE ?'];
     final args = <dynamic>['%$query%'];
 
-    if (category != null && category.isNotEmpty) {
-      conditions.add('category = ?');
+    if (category != null && category.isNotEmpty && category.toLowerCase() != 'all') {
+      conditions.add('category = ? COLLATE NOCASE');
       args.add(category);
     }
     if (targetFocus != null && targetFocus.isNotEmpty) {
@@ -1200,7 +1273,11 @@ class DatabaseHelper {
   /// Inserts a food or exercise daily log entry.
   Future<int> insertDailyLog(DailyLog log) async {
     final db = await database;
-    return await db.insert('daily_logs', log.toMap());
+    return await db.insert(
+      'daily_logs',
+      log.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   /// Retrieves all logs for a specific ISO-8601 date (YYYY-MM-DD).
@@ -1265,14 +1342,28 @@ class DatabaseHelper {
     );
   }
 
-  /// Batch insert daily logs with transaction safety.
+  /// Batch insert daily logs with transaction safety and ConflictAlgorithm.replace.
   Future<void> insertDailyLogsBatch(List<DailyLog> logs) async {
     final db = await database;
     await db.transaction((txn) async {
       for (final log in logs) {
-        await txn.insert('daily_logs', log.toMap());
+        await txn.insert(
+          'daily_logs',
+          log.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
     });
+  }
+
+  /// Deletes 30-Day program workout logs (marked with [Day ...]) for a given date.
+  Future<int> deleteProgramLogsForDate(String date) async {
+    final db = await database;
+    return await db.delete(
+      'daily_logs',
+      where: 'date = ? AND name LIKE ?',
+      whereArgs: [date, '[Day %]%'],
+    );
   }
 
   /// Batch delete daily logs with transaction safety.
@@ -1302,6 +1393,68 @@ class DatabaseHelper {
 
     final startDate = dates.first;
     final endDate = dates.last;
+
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT 
+        date,
+        SUM(CASE WHEN type = 'food' THEN calories ELSE 0 END) as eaten,
+        SUM(CASE WHEN type = 'activity' THEN calories ELSE 0 END) as burned,
+        COUNT(CASE WHEN type = 'food' THEN 1 END) as food_count,
+        COUNT(CASE WHEN type = 'activity' THEN 1 END) as act_count
+      FROM daily_logs
+      WHERE date >= ? AND date <= ?
+      GROUP BY date
+      ORDER BY date ASC
+    ''', [startDate, endDate]);
+
+    final summaryMap = <String, DailySummary>{};
+    for (final row in rows) {
+      final dateStr = row['date'] as String;
+      final eaten = (row['eaten'] as num?)?.toDouble() ?? 0.0;
+      final burned = (row['burned'] as num?)?.toDouble() ?? 0.0;
+      final foodCount = (row['food_count'] as num?)?.toInt() ?? 0;
+      final actCount = (row['act_count'] as num?)?.toInt() ?? 0;
+      final net = eaten - burned;
+
+      summaryMap[dateStr] = DailySummary(
+        date: dateStr,
+        caloriesEaten: double.parse(eaten.toStringAsFixed(1)),
+        caloriesBurned: double.parse(burned.toStringAsFixed(1)),
+        netCalories: double.parse(net.toStringAsFixed(1)),
+        foodCount: foodCount,
+        activityCount: actCount,
+      );
+    }
+
+    return dates.map((d) {
+      return summaryMap[d] ??
+          DailySummary(
+            date: d,
+            caloriesEaten: 0.0,
+            caloriesBurned: 0.0,
+            netCalories: 0.0,
+            foodCount: 0,
+            activityCount: 0,
+          );
+    }).toList(growable: false);
+  }
+
+  /// Returns a list of [DailySummary] for each date between [startDate] and [endDate] (inclusive).
+  Future<List<DailySummary>> getSummariesBetweenDates(
+    String startDate,
+    String endDate,
+  ) async {
+    final start = DateTime.parse(startDate);
+    final end = DateTime.parse(endDate);
+    final dates = <String>[];
+    for (DateTime d = start;
+        !d.isAfter(end);
+        d = d.add(const Duration(days: 1))) {
+      dates.add(
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+      );
+    }
 
     final db = await database;
     final rows = await db.rawQuery('''
@@ -1407,10 +1560,14 @@ class DatabaseHelper {
 
   // --- WEIGHT LOG OPERATIONS ---
 
-  /// Inserts a weight log entry.
+  /// Inserts a weight log entry with ConflictAlgorithm.replace.
   Future<int> insertWeightLog(WeightLog log) async {
     final db = await database;
-    return await db.insert('weight_logs', log.toMap());
+    return await db.insert(
+      'weight_logs',
+      log.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   /// Retrieves weight logs ordered from most recent to oldest.

@@ -78,6 +78,267 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
     }
   }
 
+  void _openChecklistModal(BuildContext context, WorkoutProgramDay? routine) {
+    if (routine == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => _ProgramRoutineChecklistSheet(routine: routine),
+    );
+  }
+
+  Future<void> _openCustomActivityDialog(double userWeightKg) async {
+    final formKey = GlobalKey<FormState>();
+    final nameController = TextEditingController();
+    final durationController = TextEditingController(text: '30');
+    final caloriesController = TextEditingController();
+
+    String category = 'Sports';
+    String intensity = 'Moderate';
+    bool isManualCalories = false;
+    bool saveToLibrary = true;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (statefulCtx, setDialogState) {
+            double met = 5.0;
+            if (intensity == 'Light') met = 3.0;
+            if (intensity == 'Vigorous') met = 8.0;
+
+            final duration =
+                double.tryParse(durationController.text.trim()) ?? 30.0;
+            final autoKcal = (met * 3.5 * userWeightKg / 200.0) * duration;
+
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.fitness_center, color: Color(0xFF38BDF8)),
+                  SizedBox(width: 8),
+                  Text('Custom Activity'),
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Activity Name *',
+                            hintText: 'e.g. Pickleball, Rock Climbing',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Please enter a name'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: category,
+                          decoration: const InputDecoration(
+                            labelText: 'Category',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'Gym', child: Text('Gym')),
+                            DropdownMenuItem(
+                              value: 'Calisthenics',
+                              child: Text('Calisthenics'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Cardio',
+                              child: Text('Cardio'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Sports',
+                              child: Text('Sports'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setDialogState(() => category = v);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: durationController,
+                          decoration: const InputDecoration(
+                            labelText: 'Duration (minutes) *',
+                            border: OutlineInputBorder(),
+                            suffixText: 'mins',
+                          ),
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setDialogState(() {}),
+                          validator: (v) {
+                            final n = int.tryParse(v?.trim() ?? '');
+                            if (n == null || n <= 0 || n > 360) {
+                              return 'Enter 1 - 360 mins';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              label: Text('Auto (Intensity)'),
+                              icon: Icon(Icons.speed, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Direct (Manual kcal)'),
+                              icon: Icon(Icons.edit, size: 16),
+                            ),
+                          ],
+                          selected: {isManualCalories},
+                          onSelectionChanged: (v) => setDialogState(
+                            () => isManualCalories = v.first,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (!isManualCalories) ...[
+                          const Text(
+                            'Select Workout Intensity:',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(height: 6),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(
+                                value: 'Light',
+                                label: Text('Light'),
+                              ),
+                              ButtonSegment(
+                                value: 'Moderate',
+                                label: Text('Moderate'),
+                              ),
+                              ButtonSegment(
+                                value: 'Vigorous',
+                                label: Text('Vigorous'),
+                              ),
+                            ],
+                            selected: {intensity},
+                            onSelectionChanged: (v) => setDialogState(
+                              () => intensity = v.first,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Estimated Burn: ~${autoKcal.toStringAsFixed(0)} kcal',
+                            style: const TextStyle(
+                              color: Color(0xFF38BDF8),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ] else ...[
+                          TextFormField(
+                            controller: caloriesController,
+                            decoration: const InputDecoration(
+                              labelText: 'Manual Calories Burned (kcal) *',
+                              border: OutlineInputBorder(),
+                              suffixText: 'kcal',
+                            ),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            validator: (v) {
+                              if (!isManualCalories) return null;
+                              final c = double.tryParse(v?.trim() ?? '');
+                              if (c == null || c <= 0) {
+                                return 'Enter valid calories';
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Save to Activity Library',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                          value: saveToLibrary,
+                          onChanged: (v) =>
+                              setDialogState(() => saveToLibrary = v ?? true),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    if (!formKey.currentState!.validate()) return;
+                    final name = nameController.text.trim();
+                    final durationVal =
+                        double.parse(durationController.text.trim());
+                    final burned = isManualCalories
+                        ? double.parse(caloriesController.text.trim())
+                        : autoKcal;
+
+                    if (saveToLibrary) {
+                      await DatabaseHelper.instance.insertActivity(
+                        Activity(
+                          name: name,
+                          category: category,
+                          metValue: met,
+                          targetFocus: 'balanced',
+                          defaultMode: 'rounds',
+                        ),
+                      );
+                    }
+
+                    await ref.read(dailyLogProvider.notifier).addActivityLog(
+                          itemId: null,
+                          name: name,
+                          durationMinutes: durationVal,
+                          caloriesBurned: burned,
+                          exerciseMode: 'rounds',
+                        );
+
+                    if (dialogCtx.mounted) {
+                      Navigator.of(dialogCtx).pop();
+                    }
+                    if (mounted) {
+                      _loadActivities();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Logged "$name" (~${burned.toStringAsFixed(0)} kcal)',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Log Workout'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _onActivitySelected(Activity activity, double userWeightKg) {
     showModalBottomSheet<void>(
       context: context,
@@ -308,25 +569,15 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
           await _loadActivities();
         },
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             // ─── 1. ACTIVE 30-DAY PROGRAM BANNER CARD ───
             _ActiveProgramBanner(
               programState: programState,
               userGoal: userGoal,
               onOpenCalendar: () => _open30DayCalendarSheet(context, userGoal),
-              onLogRoutine: () async {
-                await ref
-                    .read(workoutProgramProvider.notifier)
-                    .logAndCompleteRoutine();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Logged and completed today\'s workout!'),
-                    ),
-                  );
-                }
-              },
+              onLogRoutine: () =>
+                  _openChecklistModal(context, programState.todayRoutine),
             ),
             const SizedBox(height: 24),
 
@@ -404,30 +655,51 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Search input
-            TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search workouts (Walking, Badminton, Gym)...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          _loadActivities();
-                        },
-                      )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+            // Search input & Custom Activity button
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search workouts (Walking, Gym)...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _searchController.clear();
+                                _loadActivities();
+                              },
+                            )
+                          : null,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                    ),
+                    onChanged: (_) => _loadActivities(),
+                  ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Custom'),
+                  onPressed: () => _openCustomActivityDialog(userWeight),
                 ),
-              ),
-              onChanged: (_) => _loadActivities(),
+              ],
             ),
             const SizedBox(height: 12),
 
@@ -553,7 +825,8 @@ class _ActiveProgramBanner extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     final routine = programState.todayRoutine;
-    final isCompleted = programState.isCurrentDayCompleted;
+    final isCompleted =
+        programState.isCurrentDayCompleted || programState.isCompletedToday;
 
     String programTitle;
     switch (userGoal) {
@@ -802,7 +1075,7 @@ class _ActivityTile extends StatelessWidget {
         ),
         // Mode label placed cleanly into subtitle
         subtitle: Text(
-          '${_formatCategory(activity.category)} • ${detectedMode.label} • ~${estBurn30Min.toStringAsFixed(0)} kcal / 30m',
+          '${_formatCategory(activity.category)} • ${detectedMode.label} • ~${estBurn30Min.toStringAsFixed(0)} kcal/30m',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
             fontSize: 11,
@@ -853,13 +1126,27 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '30-Day Program Schedule',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  '30-Day Program Schedule',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                icon: const Icon(Icons.restart_alt, size: 16),
+                label: const Text(
+                  'Reset / Undo',
+                  style: TextStyle(fontSize: 12),
+                ),
+                onPressed: () => _showResetOrUndoDialog(context, ref),
               ),
               IconButton(
                 icon: const Icon(Icons.close),
@@ -955,6 +1242,52 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
                 );
               },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showResetOrUndoDialog(BuildContext context, WidgetRef ref) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset or Undo Program'),
+        content: const Text(
+          'Choose an action:\n\n'
+          '• Undo Today: Unmarks today\'s routine and deletes today\'s program workout log so you can re-log.\n\n'
+          '• Reset to Day 1: Restarts the entire 30-day program from Day 1.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await ref.read(workoutProgramProvider.notifier).undoToday();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Today\'s program routine undone.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Undo Today'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await ref.read(workoutProgramProvider.notifier).resetProgram();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Program reset back to Day 1.')),
+                );
+              }
+            },
+            child: const Text('Reset to Day 1'),
           ),
         ],
       ),
@@ -1776,6 +2109,292 @@ class _NumericCounter extends StatelessWidget {
                 onPressed: value < max ? () => onChanged(value + 1) : null,
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Today's Routine Checklist Sheet (Stops Spam & Records Routine)
+// ─────────────────────────────────────────────────
+
+class _ProgramRoutineChecklistSheet extends ConsumerStatefulWidget {
+  final WorkoutProgramDay routine;
+  const _ProgramRoutineChecklistSheet({required this.routine});
+
+  @override
+  ConsumerState<_ProgramRoutineChecklistSheet> createState() =>
+      _ProgramRoutineChecklistSheetState();
+}
+
+class _ProgramRoutineChecklistSheetState
+    extends ConsumerState<_ProgramRoutineChecklistSheet> {
+  late List<bool> _checked;
+
+  @override
+  void initState() {
+    super.initState();
+    _checked = List<bool>.filled(widget.routine.exercises.length, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final programState = ref.watch(workoutProgramProvider);
+    final routine = widget.routine;
+    final isCompletedToday = programState.isCompletedToday;
+
+    if (isCompletedToday) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 48),
+            const SizedBox(height: 12),
+            const Text(
+              "Today's Routine Already Completed!",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Only 1 program day can be completed per calendar date. Progression unlocks tomorrow.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await ref
+                          .read(workoutProgramProvider.notifier)
+                          .undoToday();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content:
+                                Text("Reset today's program routine status"),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Reset / Undo Today'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (routine.isRestDay) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'DAY ${routine.dayNumber}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Rest & Active Recovery',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              routine.tips,
+              style: const TextStyle(fontStyle: FontStyle.italic),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              icon: const Icon(Icons.check),
+              label: const Text('Mark Rest Day Completed'),
+              onPressed: () async {
+                await ref
+                    .read(workoutProgramProvider.notifier)
+                    .logAndCompleteRoutine();
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content:
+                          Text('Completed Day ${routine.dayNumber} Rest Day!'),
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'DAY ${routine.dayNumber} ROUTINE',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  routine.title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Check off exercises and tap Complete to record your routine:',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.4,
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: routine.exercises.length,
+              itemBuilder: (context, idx) {
+                final ex = routine.exercises[idx];
+                return CheckboxListTile(
+                  value: _checked[idx],
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    ex.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      decoration: _checked[idx]
+                          ? TextDecoration.none
+                          : TextDecoration.lineThrough,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${ex.summaryLabel} • ~${ex.estimatedCalories.toStringAsFixed(0)} kcal',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _checked[idx] = val ?? false;
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text("Complete Today's Routine"),
+            onPressed: () async {
+              final selected = <ProgramExercise>[];
+              for (int i = 0; i < routine.exercises.length; i++) {
+                if (_checked[i]) {
+                  selected.add(routine.exercises[i]);
+                }
+              }
+              if (selected.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please select at least 1 exercise'),
+                  ),
+                );
+                return;
+              }
+              final success = await ref
+                  .read(workoutProgramProvider.notifier)
+                  .logAndCompleteRoutine(exercises: selected);
+              if (context.mounted) {
+                Navigator.of(context).pop();
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Day ${routine.dayNumber} routine logged! Locked until tomorrow.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
           ),
         ],
       ),

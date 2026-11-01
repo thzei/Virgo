@@ -105,6 +105,23 @@ class BiometricCalculator {
     }
   }
 
+  /// Evaluates BMI category based on Global WHO Guidelines:
+  /// - Underweight: < 18.5
+  /// - Normal: 18.5 – 24.9
+  /// - Overweight: 25.0 – 29.9
+  /// - Obese: >= 30.0
+  static BmiCategory getWhoBmiCategory(double bmi) {
+    if (bmi < 18.5) {
+      return BmiCategory.underweight;
+    } else if (bmi < 25.0) {
+      return BmiCategory.normal;
+    } else if (bmi < 30.0) {
+      return BmiCategory.overweight;
+    } else {
+      return BmiCategory.obese;
+    }
+  }
+
   /// Primary BMR Equation for Asian / Southeast Asian populations: Henry Oxford Equation.
   /// - Male (18–29): (15.057 * weightKg) + 692.2
   /// - Male (30–59): (11.472 * weightKg) + 873.1

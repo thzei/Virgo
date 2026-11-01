@@ -76,9 +76,9 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
               label: 'Workouts',
             ),
             NavigationDestination(
-              icon: Icon(Icons.analytics_outlined),
-              selectedIcon: Icon(Icons.analytics),
-              label: 'Analytics',
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights),
+              label: 'Summary',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),

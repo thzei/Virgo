@@ -33,6 +33,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Gender _gender = Gender.male;
   ActivityLevel _activityLevel = ActivityLevel.sedentary;
   FitnessGoal _goal = FitnessGoal.maintenance;
+  CalculationProfile _calculationProfile = CalculationProfile.asianStandard;
   bool _isAthlete = false;
   final Set<String> _dietaryPreferences = {};
 
@@ -73,6 +74,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       goal: _goal,
       bodyFatPercentage: bodyFat,
       dietaryPreferences: _dietaryPreferences.toList(growable: false),
+      calculationProfile: _calculationProfile,
       isAthlete: _isAthlete,
     );
 
@@ -488,27 +490,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 // --- User Type ---
                 const _SectionLabel(label: 'User Type'),
                 const SizedBox(height: 8),
-                SegmentedButton<bool>(
+                SegmentedButton<CalculationProfile>(
                   segments: const [
                     ButtonSegment(
-                      value: false,
-                      label: Text('Casual'),
-                      icon: Icon(Icons.directions_walk),
+                      value: CalculationProfile.asianStandard,
+                      label: Text('Asian Standard'),
+                      icon: Icon(Icons.location_on_outlined),
                     ),
                     ButtonSegment(
-                      value: true,
+                      value: CalculationProfile.globalWho,
+                      label: Text('Global (WHO)'),
+                      icon: Icon(Icons.public_outlined),
+                    ),
+                    ButtonSegment(
+                      value: CalculationProfile.athlete,
                       label: Text('Athlete'),
                       icon: Icon(Icons.sports_gymnastics),
                     ),
                   ],
-                  selected: {_isAthlete},
-                  onSelectionChanged: (v) =>
-                      setState(() => _isAthlete = v.first),
+                  selected: {_calculationProfile},
+                  onSelectionChanged: (v) => setState(() {
+                    _calculationProfile = v.first;
+                    _isAthlete = v.first == CalculationProfile.athlete;
+                  }),
                 ),
                 const SizedBox(height: 8),
-                if (_isAthlete) ...[
+                if (_calculationProfile == CalculationProfile.athlete) ...[
                   Text(
-                    'Athlete mode uses Katch-McArdle BMR with lean body mass.',
+                    'Athlete mode uses Lean Body Mass to calculate resting burn.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -531,7 +540,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                     ],
                     validator: (v) {
-                      if (!_isAthlete) return null;
+                      if (_calculationProfile != CalculationProfile.athlete) {
+                        return null;
+                      }
                       final bf = double.tryParse(v?.trim() ?? '');
                       if (bf == null || bf < 3 || bf > 60) {
                         return 'Body fat must be between 3% and 60%';
@@ -539,9 +550,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       return null;
                     },
                   ),
-                ] else
+                ] else if (_calculationProfile == CalculationProfile.globalWho)
                   Text(
-                    'Casual mode uses Henry Oxford BMR (Asian / SE-Asian populations).',
+                    'Global mode uses WHO international standards and cutoffs.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  Text(
+                    'Asian Standard uses regionally calibrated metabolic baselines.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),

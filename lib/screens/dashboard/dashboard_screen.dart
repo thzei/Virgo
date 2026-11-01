@@ -6,6 +6,7 @@ import '../../core/utils/recommendation_engine.dart';
 import '../../models/daily_log.dart';
 import '../../models/meal_slot.dart';
 import '../../models/user_profile.dart';
+import '../../models/workout_program.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/program_provider.dart';
 import '../../providers/user_profile_provider.dart';
@@ -67,7 +68,6 @@ class _DashboardBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final currentSlot = MealSlot.fromTime(DateTime.now());
     final activities =
         logState.logs.where((l) => l.isActivity).toList(growable: false);
 
@@ -107,7 +107,7 @@ class _DashboardBody extends ConsumerWidget {
               ),
             ),
 
-          // --- Calorie Ring Card ---
+          // 1. Daily Calorie Summary Ring
           _CalorieRingCard(
             target: target,
             consumed: logState.totalCaloriesConsumed,
@@ -116,7 +116,19 @@ class _DashboardBody extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // --- Biometric Summary Card ---
+          // 2. Today's Nutrition (Eaten / Target + Macro Bars + '+ Log Meal' button)
+          _TodayNutritionCard(
+            eaten: logState.totalCaloriesConsumed,
+            target: target,
+            goal: profile.goal,
+          ),
+          const SizedBox(height: 16),
+
+          // 3. Today's Workout Plan
+          const _TodayRoutineCard(),
+          const SizedBox(height: 16),
+
+          // 4. Biometrics Summary Card
           _BiometricSummaryCard(
             bmi: bmi,
             bmiCategory: bmiCategory,
@@ -124,67 +136,9 @@ class _DashboardBody extends ConsumerWidget {
             tdee: tdee,
             isAthlete: profile.isAthlete,
           ),
-          const SizedBox(height: 16),
-
-          // --- Macro Breakdown Bar ---
-          _MacroBreakdownCard(goal: profile.goal),
-          const SizedBox(height: 16),
-
-          // --- Quick Actions ---
-          const _QuickActionsRow(),
           const SizedBox(height: 24),
 
-          // ─── 5-SLOT MEAL TRACKER (Samsung Health Architecture) ───
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Meals by Slot',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                '${logState.foodCount} logged • ${logState.totalCaloriesConsumed.toStringAsFixed(0)} kcal',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          ...MealSlot.values.map((slot) {
-            final slotLogs = logState.logsForSlot(slot);
-            final slotCalories = logState.caloriesForSlot(slot);
-            final isCurrent = slot == currentSlot;
-
-            return _MealSlotCard(
-              slot: slot,
-              logs: slotLogs,
-              calories: slotCalories,
-              isCurrentSlot: isCurrent,
-            );
-          }),
-          const SizedBox(height: 24),
-
-          // ─── 30-DAY PROGRAM WORKOUT HERO CARD (Mi Fitness / Samsung Health) ───
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "Today's Workout Plan",
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const _TodayRoutineCard(),
-          const SizedBox(height: 24),
-
-          // ─── TODAY'S WORKOUTS SECTION ───
+          // 5. Today's Logged Workouts Section
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -230,7 +184,7 @@ class _DashboardBody extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Tap "Log Exercise" above to record your workout.',
+                        'Start your 30-day program routine above or log an exercise.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -245,302 +199,6 @@ class _DashboardBody extends ConsumerWidget {
           ],
           const SizedBox(height: 24),
         ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────
-// 5-Slot Meal Card (Collapsible)
-// ─────────────────────────────────────────────────
-
-class _MealSlotCard extends ConsumerWidget {
-  final MealSlot slot;
-  final List<DailyLog> logs;
-  final double calories;
-  final bool isCurrentSlot;
-
-  const _MealSlotCard({
-    required this.slot,
-    required this.logs,
-    required this.calories,
-    required this.isCurrentSlot,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final allFoodsAsync = ref.watch(allFoodsProvider);
-    final profile = ref.watch(userProfileProvider).value;
-    final hasItems = logs.isNotEmpty;
-
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      elevation: hasItems || isCurrentSlot ? 1.5 : 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: isCurrentSlot
-            ? BorderSide(color: colorScheme.primary.withAlpha(120), width: 1.5)
-            : BorderSide.none,
-      ),
-      child: Theme(
-        data: theme.copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: hasItems || isCurrentSlot,
-          leading: CircleAvatar(
-            backgroundColor: isCurrentSlot
-                ? colorScheme.primaryContainer
-                : colorScheme.surfaceContainerHighest,
-            child: Icon(
-              slot.icon,
-              size: 20,
-              color: isCurrentSlot
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-            ),
-          ),
-          title: Row(
-            children: [
-              Text(
-                slot.label,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              if (isCurrentSlot) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withAlpha(25),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'NOW',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          subtitle: Text(
-            slot.timeRange,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${calories.toStringAsFixed(0)} kcal',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: hasItems ? Colors.orange.shade800 : colorScheme.outline,
-                ),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                icon: const Icon(Icons.add_circle_outline),
-                color: colorScheme.primary,
-                tooltip: 'Log for ${slot.label}',
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => LogMealScreen(initialMealSlot: slot),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-          children: [
-            if (logs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'No foods logged yet.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.outline,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.add, size: 14),
-                      label: const Text('Log'),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                LogMealScreen(initialMealSlot: slot),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  children: logs.map((log) {
-                    return _DailyFoodLogTile(log: log);
-                  }).toList(),
-                ),
-              ),
-            allFoodsAsync.when(
-              data: (foods) {
-                if (profile == null) return const SizedBox.shrink();
-                final recs = RecommendationEngine.recommendFoodsForSlot(
-                  profile: profile,
-                  slot: slot,
-                  allFoods: foods,
-                  limit: 4,
-                );
-                if (recs.isEmpty) return const SizedBox.shrink();
-
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.auto_awesome,
-                            size: 13,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Recommended for You',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: recs.map((rec) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8.0),
-                              child: ActionChip(
-                                avatar: const Icon(Icons.add, size: 14),
-                                label: Text(
-                                  '${rec.name} (${rec.calories.toStringAsFixed(0)} kcal)',
-                                  style: const TextStyle(fontSize: 11),
-                                ),
-                                onPressed: () {
-                                  showDialog<void>(
-                                    context: context,
-                                    builder: (_) => PortionMultiplierDialog(
-                                      food: rec,
-                                      mealSlot: slot,
-                                    ),
-                                  );
-                                },
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DailyFoodLogTile extends ConsumerWidget {
-  final DailyLog log;
-  const _DailyFoodLogTile({required this.log});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Dismissible(
-      key: ValueKey(log.id ?? log.hashCode),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: colorScheme.error,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      onDismissed: (_) {
-        if (log.id != null) {
-          ref.read(dailyLogProvider.notifier).deleteLog(log.id!);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Removed "${log.name}"'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      },
-      child: ListTile(
-        dense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        title: Text(
-          log.name,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        subtitle: Text(
-          '${log.quantityOrDuration} serving(s)',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '+${log.calories.toStringAsFixed(0)} kcal',
-              style: TextStyle(
-                color: Colors.orange.shade800,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, size: 16),
-              color: colorScheme.outline,
-              tooltip: 'Delete Log',
-              onPressed: () {
-                if (log.id != null) {
-                  ref.read(dailyLogProvider.notifier).deleteLog(log.id!);
-                }
-              },
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1024,216 +682,6 @@ class _MetricTile extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────
-// Macro Breakdown Card
-// ─────────────────────────────────────────────────
-
-class _MacroBreakdownCard extends StatelessWidget {
-  final FitnessGoal goal;
-  const _MacroBreakdownCard({required this.goal});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final double carbPercent;
-    final double proteinPercent;
-    final double fatPercent;
-    final String plateLabel;
-
-    switch (goal) {
-      case FitnessGoal.maintenance:
-        carbPercent = 0.50;
-        proteinPercent = 0.25;
-        fatPercent = 0.25;
-        plateLabel =
-            'Balanced Plate Split (25% Protein, 25% Carbs, 50% Greens)';
-      case FitnessGoal.weightLoss:
-        carbPercent = 0.40;
-        proteinPercent = 0.35;
-        fatPercent = 0.25;
-        plateLabel = 'Higher Protein / Deficit Mode';
-      case FitnessGoal.weightGain:
-        carbPercent = 0.45;
-        proteinPercent = 0.30;
-        fatPercent = 0.25;
-        plateLabel = 'High Protein / Surplus Mode';
-    }
-
-    return Card(
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Macro Breakdown',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withAlpha(25),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    goal == FitnessGoal.maintenance
-                        ? 'Balanced (25/25/50)'
-                        : (goal == FitnessGoal.weightLoss
-                            ? 'Deficit'
-                            : 'Surplus'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              plateLabel,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Macro bar
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                height: 14,
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: (carbPercent * 100).toInt(),
-                      child: Container(color: Colors.amber),
-                    ),
-                    Expanded(
-                      flex: (proteinPercent * 100).toInt(),
-                      child: Container(color: Colors.blue),
-                    ),
-                    Expanded(
-                      flex: (fatPercent * 100).toInt(),
-                      child: Container(color: Colors.red.shade300),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _MacroLegend(
-                  label: 'Carbs',
-                  percent: (carbPercent * 100).toInt(),
-                  color: Colors.amber,
-                ),
-                _MacroLegend(
-                  label: 'Protein',
-                  percent: (proteinPercent * 100).toInt(),
-                  color: Colors.blue,
-                ),
-                _MacroLegend(
-                  label: 'Fat',
-                  percent: (fatPercent * 100).toInt(),
-                  color: Colors.red.shade300,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MacroLegend extends StatelessWidget {
-  final String label;
-  final int percent;
-  final Color color;
-
-  const _MacroLegend({
-    required this.label,
-    required this.percent,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          '$label $percent%',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
-        ),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────
-// Quick Actions Row
-// ─────────────────────────────────────────────────
-
-class _QuickActionsRow extends StatelessWidget {
-  const _QuickActionsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton.tonalIcon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const LogMealScreen()),
-              );
-            },
-            icon: const Icon(Icons.restaurant),
-            label: const Text('Log Meal'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: FilledButton.tonalIcon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const LogActivityScreen(),
-                ),
-              );
-            },
-            icon: const Icon(Icons.fitness_center),
-            label: const Text('Log Exercise'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────
 // Today's Routine Highlight Card (Phase 6)
 // ─────────────────────────────────────────────────
 
@@ -1246,7 +694,7 @@ class _TodayRoutineCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    if (programState.isLoading || programState.programDays.isEmpty) {
+    if (programState.programDays.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -1271,6 +719,23 @@ class _TodayRoutineCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.fitness_center,
+                  size: 18,
+                  color: Color(0xFF38BDF8),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  "Today's Workout Plan",
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 CircleAvatar(
@@ -1429,42 +894,700 @@ class _TodayRoutineCard extends ConsumerWidget {
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: isCompleted
+              child: isCompleted || programState.isCompletedToday
                   ? OutlinedButton.icon(
                       icon: const Icon(Icons.check, size: 16),
                       label: const Text('Routine Completed Today'),
-                      onPressed: () {
-                        ref
-                            .read(workoutProgramProvider.notifier)
-                            .uncompleteDay(routine.dayNumber);
-                      },
+                      onPressed: () => _openChecklistModal(context, ref, routine),
                     )
-                  : FilledButton.icon(
-                      icon: const Icon(Icons.play_arrow, size: 16),
-                      label: Text(
-                        routine.isRestDay
-                            ? 'Mark Rest Day Completed'
-                            : 'Start',
-                      ),
-                      onPressed: () async {
-                        await ref
-                            .read(workoutProgramProvider.notifier)
-                            .logAndCompleteRoutine();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Logged and completed Day ${routine.dayNumber}: ${routine.title}!',
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.play_arrow, size: 16),
+                            label: const Text('Start'),
+                            onPressed: () =>
+                                _openChecklistModal(context, ref, routine),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const LogActivityScreen(),
                               ),
-                            ),
-                          );
-                        }
-                      },
+                            );
+                          },
+                          child: const Text('Log Exercise'),
+                        ),
+                      ],
                     ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  void _openChecklistModal(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic routine,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => _RoutineChecklistSheet(routine: routine),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Today's Routine Checklist Sheet (Stops Spam & Records Routine)
+// ─────────────────────────────────────────────────
+
+class _RoutineChecklistSheet extends ConsumerStatefulWidget {
+  final dynamic routine;
+  const _RoutineChecklistSheet({required this.routine});
+
+  @override
+  ConsumerState<_RoutineChecklistSheet> createState() =>
+      _RoutineChecklistSheetState();
+}
+
+class _RoutineChecklistSheetState
+    extends ConsumerState<_RoutineChecklistSheet> {
+  late List<bool> _checked;
+
+  @override
+  void initState() {
+    super.initState();
+    _checked = List<bool>.filled(widget.routine.exercises.length, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final programState = ref.watch(workoutProgramProvider);
+    final routine = widget.routine;
+    final isCompletedToday = programState.isCompletedToday;
+
+    if (isCompletedToday) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 48),
+            const SizedBox(height: 12),
+            const Text(
+              'Today\'s Routine Already Completed!',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Only 1 program day can be completed per calendar date. Progression unlocks tomorrow.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await ref
+                          .read(workoutProgramProvider.notifier)
+                          .undoToday();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Reset today\'s program routine status'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Reset / Undo Today'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (routine.isRestDay) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'DAY ${routine.dayNumber}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Rest & Active Recovery',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              routine.tips,
+              style: const TextStyle(fontStyle: FontStyle.italic),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              icon: const Icon(Icons.check),
+              label: const Text('Mark Rest Day Completed'),
+              onPressed: () async {
+                await ref
+                    .read(workoutProgramProvider.notifier)
+                    .logAndCompleteRoutine();
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Completed Day ${routine.dayNumber} Rest Day!'),
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'DAY ${routine.dayNumber} ROUTINE',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  routine.title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Check off exercises and tap Complete to record your routine:',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.4,
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: routine.exercises.length,
+              itemBuilder: (context, idx) {
+                final ex = routine.exercises[idx];
+                return CheckboxListTile(
+                  value: _checked[idx],
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    ex.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      decoration: _checked[idx]
+                          ? TextDecoration.none
+                          : TextDecoration.lineThrough,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${ex.summaryLabel} • ~${ex.estimatedCalories.toStringAsFixed(0)} kcal',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _checked[idx] = val ?? false;
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text("Complete Today's Routine"),
+            onPressed: () async {
+              final selected = <ProgramExercise>[];
+              for (int i = 0; i < routine.exercises.length; i++) {
+                if (_checked[i]) {
+                  selected.add(routine.exercises[i] as ProgramExercise);
+                }
+              }
+              if (selected.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please select at least 1 exercise'),
+                  ),
+                );
+                return;
+              }
+              final success = await ref
+                  .read(workoutProgramProvider.notifier)
+                  .logAndCompleteRoutine(exercises: selected);
+              if (context.mounted) {
+                Navigator.of(context).pop();
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Day ${routine.dayNumber} routine logged! Locked until tomorrow.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Today's Nutrition Summary Card with '+ Log Meal'
+// ─────────────────────────────────────────────────
+
+class _TodayNutritionCard extends ConsumerWidget {
+  final double eaten;
+  final double target;
+  final FitnessGoal goal;
+
+  const _TodayNutritionCard({
+    required this.eaten,
+    required this.target,
+    required this.goal,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final macroAsync = ref.watch(todayMacroSummaryProvider);
+    final allFoodsAsync = ref.watch(allFoodsProvider);
+    final profile = ref.watch(userProfileProvider).value;
+    final currentSlot = MealSlot.fromTime(DateTime.now());
+
+    final int recCarbPct;
+    final int recProteinPct;
+    final int recFatPct;
+
+    switch (goal) {
+      case FitnessGoal.weightLoss:
+        recCarbPct = 40;
+        recProteinPct = 35;
+        recFatPct = 25;
+        break;
+      case FitnessGoal.weightGain:
+        recCarbPct = 45;
+        recProteinPct = 30;
+        recFatPct = 25;
+        break;
+      case FitnessGoal.maintenance:
+        recCarbPct = 50;
+        recProteinPct = 25;
+        recFatPct = 25;
+        break;
+    }
+
+    final progress = target > 0 ? (eaten / target).clamp(0.0, 1.0) : 0.0;
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Today's Nutrition",
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${eaten.toStringAsFixed(0)} / ${target.toStringAsFixed(0)} kcal',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: eaten > target
+                              ? colorScheme.error
+                              : const Color(0xFFFB923C),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            LogMealScreen(initialMealSlot: currentSlot),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Log Meal'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  eaten > target ? colorScheme.error : const Color(0xFF4ADE80),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Macro Breakdown',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    '$recCarbPct%C • $recProteinPct%P • $recFatPct%F',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 10,
+                      color: colorScheme.outline,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            macroAsync.when(
+              data: (macro) {
+                return Column(
+                  children: [
+                    _MacroHorizontalRow(
+                      label: 'Carbs',
+                      grams: macro.totalCarbsGrams,
+                      actualPct: macro.carbsPercent,
+                      recPct: recCarbPct,
+                      color: const Color(0xFFFB923C),
+                    ),
+                    const SizedBox(height: 8),
+                    _MacroHorizontalRow(
+                      label: 'Protein',
+                      grams: macro.totalProteinGrams,
+                      actualPct: macro.proteinPercent,
+                      recPct: recProteinPct,
+                      color: const Color(0xFF4ADE80),
+                    ),
+                    const SizedBox(height: 8),
+                    _MacroHorizontalRow(
+                      label: 'Fat',
+                      grams: macro.totalFatGrams,
+                      actualPct: macro.fatPercent,
+                      recPct: recFatPct,
+                      color: const Color(0xFF38BDF8),
+                    ),
+                  ],
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: MealSlot.values.map((slot) {
+                final logs = ref.watch(dailyLogProvider).logs;
+                final slotLogs =
+                    logs.where((l) => l.isFood && l.mealSlot == slot.name);
+                final slotKcal =
+                    slotLogs.fold<double>(0.0, (sum, l) => sum + l.calories);
+
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest.withAlpha(60),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        slot.label,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (slotKcal > 0) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          '${slotKcal.toStringAsFixed(0)} kcal',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFFB923C),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+            allFoodsAsync.when(
+              data: (foods) {
+                if (profile == null || foods.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                var recs = RecommendationEngine.recommendFoodsForSlot(
+                  profile: profile,
+                  slot: currentSlot,
+                  allFoods: foods,
+                  limit: 4,
+                );
+                if (recs.isEmpty) {
+                  recs = RecommendationEngine.recommendFoodsForSlot(
+                    profile: profile,
+                    slot: MealSlot.breakfast,
+                    allFoods: foods,
+                    limit: 4,
+                  );
+                }
+                if (recs.isEmpty) {
+                  recs = foods.take(3).toList();
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome,
+                          size: 14,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Recommended for You',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: recs.map((rec) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6.0),
+                            child: ActionChip(
+                              avatar: const Icon(Icons.add, size: 14),
+                              label: Text(
+                                '${rec.name} (${rec.calories.toStringAsFixed(0)} kcal)',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              onPressed: () {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (_) => PortionMultiplierDialog(
+                                    food: rec,
+                                    mealSlot: currentSlot,
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MacroHorizontalRow extends StatelessWidget {
+  final String label;
+  final double grams;
+  final double actualPct;
+  final int recPct;
+  final Color color;
+
+  const _MacroHorizontalRow({
+    required this.label,
+    required this.grams,
+    required this.actualPct,
+    required this.recPct,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final progress = (actualPct / 100.0).clamp(0.0, 1.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '$label: ${grams.toStringAsFixed(0)}g',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            Text(
+              '${actualPct.toStringAsFixed(0)}% (Target: $recPct%)',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
     );
   }
 }

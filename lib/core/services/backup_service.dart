@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sqflite/sqflite.dart';
 import '../../models/daily_log.dart';
 import '../../models/food_item.dart';
 import '../../models/user_profile.dart';
@@ -106,13 +107,14 @@ class BackupService {
   }
 
   /// Writes backup JSON to a local file in the application documents directory.
+  /// Formatted timestamp: virgo_backup_YYYY-MM-DD_HHmm.json
   static Future<File> exportToFile({
     required UserProfile? profile,
     required DatabaseHelper db,
   }) async {
     final jsonStr = await generateBackupJson(profile: profile, db: db);
     final dir = await getApplicationDocumentsDirectory();
-    final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final timestamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
     final file = File('${dir.path}/virgo_backup_$timestamp.json');
     await file.writeAsString(jsonStr, flush: true);
     return file;
@@ -135,6 +137,8 @@ class BackupService {
   }
 
   /// Restores user profile, custom foods, daily logs, and weight logs from a JSON backup.
+  /// All inserts are wrapped in an atomic SQLite transaction using ConflictAlgorithm.replace
+  /// to eliminate SQLITE_CONSTRAINT_PRIMARYKEY errors.
   static Future<BackupData> restoreFromJson({
     required String jsonStr,
     required DatabaseHelper db,
@@ -148,32 +152,39 @@ class BackupService {
       throw FormatException('Failed to restore backup: corrupted or invalid JSON format ($e)');
     }
 
-    // 1. Re-hydrate Profile if present
+    final database = await db.database;
+    await database.transaction((txn) async {
+      // 1. Restore Custom Foods
+      for (final food in backup.customFoods) {
+        await txn.insert(
+          'foods',
+          food.copyWith(isCustom: true).toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      // 2. Restore Daily Logs
+      for (final log in backup.dailyLogs) {
+        await txn.insert(
+          'daily_logs',
+          log.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      // 3. Restore Weight Logs
+      for (final weight in backup.weightLogs) {
+        await txn.insert(
+          'weight_logs',
+          weight.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+
+    // 4. Re-hydrate Profile if present
     if (backup.profile != null && profileNotifier != null) {
       await profileNotifier.saveProfile(backup.profile!);
-    }
-
-    // 2. Re-hydrate Custom Foods
-    final existingFoods = await db.getAllFoods();
-    final existingNames = existingFoods.map((f) => f.name.toLowerCase()).toSet();
-
-    for (final food in backup.customFoods) {
-      if (!existingNames.contains(food.name.toLowerCase())) {
-        await db.insertFood(food.copyWith(id: null, isCustom: true));
-        existingNames.add(food.name.toLowerCase());
-      }
-    }
-
-    // 3. Re-hydrate Daily Logs using transaction batching
-    if (backup.dailyLogs.isNotEmpty) {
-      await db.insertDailyLogsBatch(
-        backup.dailyLogs.map((l) => l.copyWith(id: null)).toList(growable: false),
-      );
-    }
-
-    // 4. Re-hydrate Weight Logs
-    for (final weight in backup.weightLogs) {
-      await db.insertWeightLog(weight.copyWith(id: null));
     }
 
     // 5. Refresh Daily Log provider
@@ -183,4 +194,18 @@ class BackupService {
 
     return backup;
   }
+
+  /// Alias for restoreFromJson to match architecture specification.
+  static Future<BackupData> restoreBackup({
+    required String jsonStr,
+    required DatabaseHelper db,
+    UserProfileNotifier? profileNotifier,
+    DailyLogNotifier? logNotifier,
+  }) =>
+      restoreFromJson(
+        jsonStr: jsonStr,
+        db: db,
+        profileNotifier: profileNotifier,
+        logNotifier: logNotifier,
+      );
 }

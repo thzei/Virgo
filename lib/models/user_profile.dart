@@ -2,6 +2,16 @@ import 'package:flutter/foundation.dart';
 
 enum Gender { male, female }
 
+enum CalculationProfile {
+  asianStandard('Asian Standard', 'Henry Oxford BMR & Asian BMI cutoffs'),
+  globalWho('Global (WHO)', 'Mifflin-St Jeor BMR & WHO Global BMI cutoffs'),
+  athlete('Athlete', 'Katch-McArdle BMR (using Lean Body Mass)');
+
+  final String label;
+  final String description;
+  const CalculationProfile(this.label, this.description);
+}
+
 enum ActivityLevel {
   sedentary(1.2, 'Sedentary (little or no exercise)'),
   lightlyActive(1.375, 'Lightly Active (light exercise 1-3 days/week)'),
@@ -33,7 +43,8 @@ class UserProfile {
   final FitnessGoal goal;
   final double? bodyFatPercentage;
   final List<String> dietaryPreferences; // 'halal', 'vegetarian', 'lactose_free'
-  final bool isAthlete; // true = Katch-McArdle BMR, false = Henry Oxford BMR
+  final CalculationProfile calculationProfile;
+  final bool isAthlete;
 
   const UserProfile({
     required this.gender,
@@ -44,8 +55,9 @@ class UserProfile {
     this.goal = FitnessGoal.maintenance,
     this.bodyFatPercentage,
     this.dietaryPreferences = const <String>[],
-    this.isAthlete = false,
-  });
+    this.calculationProfile = CalculationProfile.asianStandard,
+    bool? isAthlete,
+  }) : isAthlete = isAthlete ?? (calculationProfile == CalculationProfile.athlete);
 
   UserProfile copyWith({
     Gender? gender,
@@ -56,8 +68,15 @@ class UserProfile {
     FitnessGoal? goal,
     double? bodyFatPercentage,
     List<String>? dietaryPreferences,
+    CalculationProfile? calculationProfile,
     bool? isAthlete,
   }) {
+    final effectiveProfile = calculationProfile ??
+        (isAthlete != null
+            ? (isAthlete ? CalculationProfile.athlete : CalculationProfile.asianStandard)
+            : this.calculationProfile);
+    final effectiveIsAthlete = isAthlete ?? (effectiveProfile == CalculationProfile.athlete);
+
     return UserProfile(
       gender: gender ?? this.gender,
       age: age ?? this.age,
@@ -68,7 +87,8 @@ class UserProfile {
       bodyFatPercentage: bodyFatPercentage ?? this.bodyFatPercentage,
       dietaryPreferences: dietaryPreferences ??
           List<String>.unmodifiable(this.dietaryPreferences),
-      isAthlete: isAthlete ?? this.isAthlete,
+      calculationProfile: effectiveProfile,
+      isAthlete: effectiveIsAthlete,
     );
   }
 
@@ -84,6 +104,7 @@ class UserProfile {
       'dietary_preferences': dietaryPreferences.isEmpty
           ? null
           : dietaryPreferences.join(','),
+      'calculation_profile': calculationProfile.name,
       'is_athlete': isAthlete ? 1 : 0,
     };
   }
@@ -98,25 +119,36 @@ class UserProfile {
             .toList(growable: false)
         : const <String>[];
 
+    CalculationProfile calcProfile = CalculationProfile.asianStandard;
+    if (map['calculation_profile'] != null) {
+      calcProfile = CalculationProfile.values.firstWhere(
+        (e) => e.name == map['calculation_profile'],
+        orElse: () => CalculationProfile.asianStandard,
+      );
+    } else if ((map['is_athlete'] as num?)?.toInt() == 1) {
+      calcProfile = CalculationProfile.athlete;
+    }
+
     return UserProfile(
       gender: Gender.values.firstWhere(
         (g) => g.name == map['gender'],
         orElse: () => Gender.male,
       ),
-      age: (map['age'] as num?)?.toInt() ?? 25,
-      heightCm: (map['height_cm'] as num?)?.toDouble() ?? 170.0,
-      weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 65.0,
+      age: (map['age'] as num).toInt(),
+      heightCm: (map['height_cm'] as num).toDouble(),
+      weightKg: (map['weight_kg'] as num).toDouble(),
       activityLevel: ActivityLevel.values.firstWhere(
-        (a) => a.name == map['activity_level'],
+        (e) => e.name == map['activity_level'],
         orElse: () => ActivityLevel.sedentary,
       ),
       goal: FitnessGoal.values.firstWhere(
-        (g) => g.name == map['goal'],
+        (e) => e.name == map['goal'],
         orElse: () => FitnessGoal.maintenance,
       ),
       bodyFatPercentage: (map['body_fat_percentage'] as num?)?.toDouble(),
       dietaryPreferences: prefs,
-      isAthlete: (map['is_athlete'] as int? ?? 0) == 1,
+      calculationProfile: calcProfile,
+      isAthlete: (map['is_athlete'] as num?)?.toInt() == 1 || calcProfile == CalculationProfile.athlete,
     );
   }
 

@@ -26,18 +26,18 @@ class RecommendationEngine {
   /// Slot keywords to match authentic MyFCD and common items to their natural meal timing.
   static const Map<MealSlot, List<String>> _slotKeywords = {
     MealSlot.breakfast: [
-      'nasi lemak',
-      'roti canai',
       'mee hoon',
       'idli',
       'toast',
       'thosai',
       'dim sum',
       'oatmeal',
+      'half-boiled eggs',
       'kopi',
     ],
     MealSlot.lunch: [
       'chicken rice',
+      'steamed fish with rice & ulam',
       'nasi campur',
       'laksa',
       'nasi kandar',
@@ -45,23 +45,22 @@ class RecommendationEngine {
       'nasi kerabu',
       'thali',
       'yong tau foo',
+      'soto ayam',
       'soup',
     ],
     MealSlot.afternoonSnack: [
-      'pisang goreng',
-      'curry puff',
-      'karipap',
       'tau foo fah',
       'apam balik',
-      'cucur',
       'popiah',
       'keropok lekor',
-      'cendol',
       'yogurt',
+      'fruit',
+      'guava',
+      'papaya',
+      'banana',
+      'almonds',
     ],
     MealSlot.dinner: [
-      'mee goreng',
-      'char kway teow',
       'bak kut teh',
       'ikan bakar',
       'ayam percik',
@@ -69,18 +68,55 @@ class RecommendationEngine {
       'kangkung',
       'tofu sambal',
       'claypot',
+      'steamed fish',
     ],
     MealSlot.lateSnack: [
-      'roti telur',
-      'teh tarik',
-      'kopi o',
-      'green tea',
+      'warm soy milk',
+      'air soya',
       'greek yogurt',
+      'hard boiled egg',
+      'half-boiled eggs',
+      'banana',
+      'almonds',
+      'green tea',
+      'kopi o kosong',
+      'cham o ais',
       'barley',
-      'soy milk',
       'rolled oats',
     ],
   };
+
+  /// Indulgent / Tier-3 treats that should never be recommended as goal recommendations.
+  static const Set<String> _indulgentTreats = {
+    'roti telur',
+    'teh tarik',
+    'pisang goreng',
+    'curry puff',
+    'karipap',
+    'cucur',
+    'cendol',
+    'kuih seri muka',
+    'kuih lapis',
+    'vadai',
+    'bubur cha cha',
+  };
+
+  /// Permitted recovery item keywords for late snack (< 200 kcal).
+  static const List<String> _lateSnackRecoveryKeywords = [
+    'warm soy milk',
+    'air soya',
+    'greek yogurt',
+    'hard boiled egg',
+    'half-boiled eggs',
+    'banana',
+    'almonds',
+    'soy milk',
+    'green tea',
+    'kopi o kosong',
+    'cham o ais',
+    'barley',
+    'rolled oats',
+  ];
 
   /// Verifies that [food] satisfies all active user dietary preferences.
   /// If user requires 'halal', 'vegetarian', or 'lactose_free', the food MUST possess those tags.
@@ -110,9 +146,28 @@ class RecommendationEngine {
     required List<FoodItem> allFoods,
     int limit = 5,
   }) {
-    // 1. Strictly filter out incompatible dietary items
+    // 1. Strictly filter out incompatible dietary items and indulgent/fried treats
     final eligibleFoods = allFoods.where((food) {
-      return matchesDietaryPreferences(food, profile.dietaryPreferences);
+      if (!matchesDietaryPreferences(food, profile.dietaryPreferences)) {
+        return false;
+      }
+      final nameLower = food.name.toLowerCase();
+
+      // Never recommend indulgent treats as goal recommendations
+      for (final treat in _indulgentTreats) {
+        if (nameLower.contains(treat)) {
+          return false;
+        }
+      }
+
+      // For Late Snack: strictly only recommend light recovery items < 200 kcal
+      if (slot == MealSlot.lateSnack) {
+        if (food.calories >= 200.0) return false;
+        final isRecoveryItem = _lateSnackRecoveryKeywords.any((kw) => nameLower.contains(kw));
+        if (!isRecoveryItem) return false;
+      }
+
+      return true;
     }).toList();
 
     if (eligibleFoods.isEmpty) return const [];

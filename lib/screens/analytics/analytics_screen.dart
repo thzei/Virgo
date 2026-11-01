@@ -5,10 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/utils/biometric_calculator.dart';
+import '../../models/daily_log.dart';
 import '../../models/user_profile.dart';
 import '../../models/weight_log.dart';
+import '../../providers/daily_log_provider.dart';
 import '../../providers/user_profile_provider.dart';
 
+enum SummaryTimeframe { day, week, month }
+
+/// Multi-timeframe Summary Tab providing Day, Week, and Month perspectives
+/// with responsive, anti-truncating cards inspired by Samsung Health and Mi Fitness.
 class AnalyticsScreen extends ConsumerStatefulWidget {
   final List<DailySummary>? initialSummaries;
   final MacroSummary? initialMacroSummary;
@@ -26,9 +32,27 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 }
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
+  SummaryTimeframe _timeframe = SummaryTimeframe.week;
+  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedWeekEnd = DateTime.now();
+  DateTime _selectedMonth =
+      DateTime(DateTime.now().year, DateTime.now().month, 1);
+
   bool _isLoading = true;
+
+  // Day view state
+  List<DailyLog> _dayLogs = [];
+  DailySummary? _daySummary;
+
+  // Week view state
   List<DailySummary> _weeklySummaries = [];
   MacroSummary _macroSummary = const MacroSummary.zero();
+  double _weeklyWorkoutMinutes = 0.0;
+
+  // Month view state
+  List<DailySummary> _monthSummaries = [];
+
+  // Weight logs
   List<WeightLog> _weightLogs = [];
 
   @override
@@ -48,21 +72,46 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     setState(() => _isLoading = true);
     try {
       final db = DatabaseHelper.instance;
-      final now = DateTime.now();
-      final summaries = await db.getSummariesForLastDays(7, now);
 
-      final startD = now.subtract(const Duration(days: 6));
-      final startDateStr = DateFormat('yyyy-MM-dd').format(startD);
-      final endDateStr = DateFormat('yyyy-MM-dd').format(now);
+      // 1. Day view data
+      final dayStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final dayLogs = await db.getDailyLogsByDate(dayStr);
+      final daySummary = await db.getDailySummary(dayStr);
+
+      // 2. Week view data
+      final summaries = await db.getSummariesForLastDays(7, _selectedWeekEnd);
+      final weekStart = _selectedWeekEnd.subtract(const Duration(days: 6));
+      final weekStartStr = DateFormat('yyyy-MM-dd').format(weekStart);
+      final weekEndStr = DateFormat('yyyy-MM-dd').format(_selectedWeekEnd);
       final macros =
-          await db.getMacroSummaryBetweenDates(startDateStr, endDateStr);
+          await db.getMacroSummaryBetweenDates(weekStartStr, weekEndStr);
+      final weekLogs =
+          await db.getDailyLogsBetweenDates(weekStartStr, weekEndStr);
+      final workoutMins = weekLogs
+          .where((l) => l.isActivity)
+          .fold<double>(0.0, (sum, l) => sum + l.quantityOrDuration);
 
+      // 3. Month view data
+      final monthStart =
+          DateTime(_selectedMonth.year, _selectedMonth.month, 1);
+      final monthEnd =
+          DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
+      final monthSummaries = await db.getSummariesBetweenDates(
+        DateFormat('yyyy-MM-dd').format(monthStart),
+        DateFormat('yyyy-MM-dd').format(monthEnd),
+      );
+
+      // 4. Weight history
       final weights = await db.getWeightLogs(limit: 30);
 
       if (mounted) {
         setState(() {
+          _dayLogs = dayLogs;
+          _daySummary = daySummary;
           _weeklySummaries = summaries;
           _macroSummary = macros;
+          _weeklyWorkoutMinutes = workoutMins;
+          _monthSummaries = monthSummaries;
           _weightLogs = weights;
           _isLoading = false;
         });
@@ -70,6 +119,80 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  void _navigateDate(int delta) {
+    setState(() {
+      switch (_timeframe) {
+        case SummaryTimeframe.day:
+          _selectedDate = _selectedDate.add(Duration(days: delta));
+          break;
+        case SummaryTimeframe.week:
+          _selectedWeekEnd =
+              _selectedWeekEnd.add(Duration(days: delta * 7));
+          break;
+        case SummaryTimeframe.month:
+          _selectedMonth = DateTime(
+            _selectedMonth.year,
+            _selectedMonth.month + delta,
+            1,
+          );
+          break;
+      }
+    });
+    _loadData();
+  }
+
+  String _getDateRangeLabel() {
+    switch (_timeframe) {
+      case SummaryTimeframe.day:
+        final now = DateTime.now();
+        if (_selectedDate.year == now.year &&
+            _selectedDate.month == now.month &&
+            _selectedDate.day == now.day) {
+          return 'Today (${DateFormat('MMM d').format(_selectedDate)})';
+        }
+        return DateFormat('EEE, MMM d, yyyy').format(_selectedDate);
+      case SummaryTimeframe.week:
+        final start = _selectedWeekEnd.subtract(const Duration(days: 6));
+        final f1 = DateFormat('MMM d').format(start);
+        final f2 = DateFormat('MMM d, yyyy').format(_selectedWeekEnd);
+        return '$f1 – $f2';
+      case SummaryTimeframe.month:
+        return DateFormat('MMMM yyyy').format(_selectedMonth);
+    }
+  }
+
+  Future<void> _deleteDailyLog(DailyLog log) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Log Entry?'),
+        content: Text('Remove "${log.name}" (${log.calories.toStringAsFixed(0)} kcal) from today\'s record?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && log.id != null) {
+      await DatabaseHelper.instance.deleteDailyLog(log.id!);
+      await ref.read(dailyLogProvider.notifier).loadTodayLogs();
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted "${log.name}"')),
+        );
       }
     }
   }
@@ -217,67 +340,749 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Analytics & History'),
+        title: const Text('Summary'),
         centerTitle: true,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh Analytics',
+            tooltip: 'Refresh Summary',
             onPressed: _loadData,
           ),
         ],
       ),
-      // FAB removed to prevent overlapping card content
-      floatingActionButton: null,
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadData,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                children: [
-                  // --- 7-Day Calorie Balance Chart ---
-                  _WeeklyCalorieCard(
-                    summaries: _weeklySummaries,
-                    dailyTarget: targetCalories,
-                  ),
-                  const SizedBox(height: 16),
+      body: Column(
+        children: [
+          // ─── TOP TIMEFRAME SELECTOR: Day | Week | Month ───
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: SegmentedButton<SummaryTimeframe>(
+              segments: const [
+                ButtonSegment(
+                  value: SummaryTimeframe.day,
+                  label: Text('Day'),
+                  icon: Icon(Icons.calendar_view_day, size: 16),
+                ),
+                ButtonSegment(
+                  value: SummaryTimeframe.week,
+                  label: Text('Week'),
+                  icon: Icon(Icons.calendar_view_week, size: 16),
+                ),
+                ButtonSegment(
+                  value: SummaryTimeframe.month,
+                  label: Text('Month'),
+                  icon: Icon(Icons.calendar_view_month, size: 16),
+                ),
+              ],
+              selected: {_timeframe},
+              onSelectionChanged: (v) {
+                setState(() => _timeframe = v.first);
+                _loadData();
+              },
+            ),
+          ),
 
-                  // --- Macro Balance Card (Samsung Health Style) ---
-                  _MacroAdherenceCard(
-                    macroSummary: _macroSummary,
-                    goal: goal,
+          // ─── DATE NAVIGATION ROW: < Previous | Date Range | Next > ───
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left),
+                  tooltip: 'Previous',
+                  onPressed: () => _navigateDate(-1),
+                ),
+                Expanded(
+                  child: Text(
+                    _getDateRangeLabel(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 16),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right),
+                  tooltip: 'Next',
+                  onPressed: () => _navigateDate(1),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
 
-                  // --- Weight Progress & MOH Classification ---
-                  _WeightTrackingCard(
-                    weightLogs: _weightLogs,
-                    profile: profile,
-                    onLogWeightPressed: () => _showLogWeightDialog(profile),
-                    onDeleteWeight: (id) async {
-                      await DatabaseHelper.instance.deleteWeightLog(id);
-                      _loadData();
+          // ─── TIMEFRAME BODY CONTENT ───
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _loadData,
+                    child: switch (_timeframe) {
+                      SummaryTimeframe.day => _buildDayView(targetCalories),
+                      SummaryTimeframe.week =>
+                        _buildWeekView(targetCalories, goal, profile),
+                      SummaryTimeframe.month =>
+                        _buildMonthView(targetCalories, profile),
                     },
                   ),
-                ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────
+  // DAY VIEW: Horizontal 7-Day Strip + Logs with Delete
+  // ─────────────────────────────────────────────────
+
+  Widget _buildDayView(double targetCalories) {
+    final theme = Theme.of(context);
+
+    final foodLogs = _dayLogs.where((l) => l.isFood).toList();
+    final actLogs = _dayLogs.where((l) => l.isActivity).toList();
+
+    final eaten = _daySummary?.caloriesEaten ?? 0.0;
+    final burned = _daySummary?.caloriesBurned ?? 0.0;
+    final net = eaten - burned;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        // Horizontal 7-Day Strip centered on selectedDate
+        _HorizontalDateStrip(
+          selectedDate: _selectedDate,
+          onDateSelected: (d) {
+            setState(() => _selectedDate = d);
+            _loadData();
+          },
+        ),
+        const SizedBox(height: 16),
+
+        // Day Calorie Summary Card
+        Card(
+          elevation: 2,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Daily Balance',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4ADE80).withAlpha(25),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Target: ${targetCalories.toStringAsFixed(0)} kcal',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF16A34A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Eaten',
+                        value: '${eaten.toStringAsFixed(0)} kcal',
+                        color: const Color(0xFFFB923C),
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Burned',
+                        value: '${burned.toStringAsFixed(0)} kcal',
+                        color: const Color(0xFF38BDF8),
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Net Total',
+                        value: '${net.toStringAsFixed(0)} kcal',
+                        color: net <= targetCalories
+                            ? const Color(0xFF16A34A)
+                            : Colors.orange.shade800,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // ─── Meals Logged (with Swipe/Tap-to-Delete) ───
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Meals Logged (${foodLogs.length})',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (foodLogs.isEmpty)
+          Card(
+            elevation: 0.5,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: const Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Center(
+                child: Text(
+                  'No food logged for this date.',
+                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+              ),
+            ),
+          )
+        else
+          ...foodLogs.map((log) {
+            final slotLabel = log.slot?.label ?? 'Meal';
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFFFB923C).withAlpha(40),
+                  child: const Icon(Icons.restaurant,
+                      color: Color(0xFFFB923C), size: 18),
+                ),
+                title: Text(
+                  log.name,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '$slotLabel • ${log.quantityOrDuration > 1 ? '${log.quantityOrDuration.toStringAsFixed(1)}x • ' : ''}${log.calories.toStringAsFixed(0)} kcal',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.redAccent, size: 20),
+                  tooltip: 'Delete Log',
+                  onPressed: () => _deleteDailyLog(log),
+                ),
+              ),
+            );
+          }),
+        const SizedBox(height: 16),
+
+        // ─── Workouts Logged (with Swipe/Tap-to-Delete) ───
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Workouts Logged (${actLogs.length})',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (actLogs.isEmpty)
+          Card(
+            elevation: 0.5,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: const Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Center(
+                child: Text(
+                  'No workouts logged for this date.',
+                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+              ),
+            ),
+          )
+        else
+          ...actLogs.map((log) {
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFF38BDF8).withAlpha(40),
+                  child: const Icon(Icons.fitness_center,
+                      color: Color(0xFF38BDF8), size: 18),
+                ),
+                title: Text(
+                  log.name,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '${log.quantityOrDuration.toStringAsFixed(0)} mins • ~${log.calories.toStringAsFixed(0)} kcal burned',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.redAccent, size: 20),
+                  tooltip: 'Delete Log',
+                  onPressed: () => _deleteDailyLog(log),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  // ─────────────────────────────────────────────────
+  // WEEK VIEW: 7-Day Chart + Macros + Weight
+  // ─────────────────────────────────────────────────
+
+  Widget _buildWeekView(
+    double targetCalories,
+    FitnessGoal goal,
+    UserProfile? profile,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        // 7-Day Calorie Balance Chart (Samsung Health & Mi Fitness polish)
+        _WeeklyCalorieCard(
+          summaries: _weeklySummaries,
+          dailyTarget: targetCalories,
+          workoutMinutes: _weeklyWorkoutMinutes,
+        ),
+        const SizedBox(height: 16),
+
+        // Macro Balance Card
+        _MacroAdherenceCard(
+          macroSummary: _macroSummary,
+          goal: goal,
+        ),
+        const SizedBox(height: 16),
+
+        // Weight Progress & Classification
+        _WeightTrackingCard(
+          weightLogs: _weightLogs,
+          profile: profile,
+          onLogWeightPressed: () => _showLogWeightDialog(profile),
+          onDeleteWeight: (id) async {
+            await DatabaseHelper.instance.deleteWeightLog(id);
+            _loadData();
+          },
+        ),
+      ],
+    );
+  }
+
+  // ─────────────────────────────────────────────────
+  // MONTH VIEW: Calendar Grid + Monthly Stats + Weight
+  // ─────────────────────────────────────────────────
+
+  Widget _buildMonthView(double targetCalories, UserProfile? profile) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    // Monthly summary stats
+    double monthEaten = 0.0;
+    double monthBurned = 0.0;
+    int activeDays = 0;
+    int workoutDays = 0;
+
+    final summaryMap = <int, DailySummary>{};
+    for (final s in _monthSummaries) {
+      try {
+        final d = DateTime.parse(s.date).day;
+        summaryMap[d] = s;
+        monthEaten += s.caloriesEaten;
+        monthBurned += s.caloriesBurned;
+        if (s.caloriesEaten > 0) activeDays++;
+        if (s.caloriesBurned > 0) workoutDays++;
+      } catch (_) {}
+    }
+
+    final daysInMonth =
+        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final firstWeekday =
+        DateTime(_selectedMonth.year, _selectedMonth.month, 1).weekday; // 1=Mon, 7=Sun
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        // Monthly Calendar Grid Card
+        Card(
+          elevation: 2,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Monthly Activity Grid',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      DateFormat('MMMM yyyy').format(_selectedMonth),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tap any day to inspect or edit records.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Weekday headers
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: const [
+                    _WeekdayHeader(label: 'M'),
+                    _WeekdayHeader(label: 'T'),
+                    _WeekdayHeader(label: 'W'),
+                    _WeekdayHeader(label: 'T'),
+                    _WeekdayHeader(label: 'F'),
+                    _WeekdayHeader(label: 'S'),
+                    _WeekdayHeader(label: 'S'),
+                  ],
+                ),
+                const SizedBox(height: 8),
+
+                // Calendar days grid
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    childAspectRatio: 1.0,
+                    crossAxisSpacing: 4,
+                    mainAxisSpacing: 4,
+                  ),
+                  itemCount: (firstWeekday - 1) + daysInMonth,
+                  itemBuilder: (context, index) {
+                    if (index < firstWeekday - 1) {
+                      return const SizedBox();
+                    }
+                    final dayNum = index - (firstWeekday - 1) + 1;
+                    final dayDate = DateTime(
+                        _selectedMonth.year, _selectedMonth.month, dayNum);
+                    final now = DateTime.now();
+                    final isToday = now.year == dayDate.year &&
+                        now.month == dayDate.month &&
+                        now.day == dayDate.day;
+
+                    final summary = summaryMap[dayNum];
+                    final hasFood = (summary?.caloriesEaten ?? 0) > 0;
+                    final hasWorkout = (summary?.caloriesBurned ?? 0) > 0;
+
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        setState(() {
+                          _selectedDate = dayDate;
+                          _timeframe = SummaryTimeframe.day;
+                        });
+                        _loadData();
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: isToday
+                              ? colorScheme.primary.withAlpha(30)
+                              : colorScheme.surfaceContainerHighest.withAlpha(40),
+                          borderRadius: BorderRadius.circular(8),
+                          border: isToday
+                              ? Border.all(color: colorScheme.primary)
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '$dayNum',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isToday
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (hasFood)
+                                  Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF4ADE80),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                if (hasFood && hasWorkout)
+                                  const SizedBox(width: 2),
+                                if (hasWorkout)
+                                  Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFB923C),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // Legend
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    _ChartLegend(
+                      color: Color(0xFF4ADE80),
+                      label: 'Nutrition Logged',
+                    ),
+                    SizedBox(width: 16),
+                    _ChartLegend(
+                      color: Color(0xFFFB923C),
+                      label: 'Workout Burned',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Monthly Summary Stats Card
+        Card(
+          elevation: 2,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Monthly Totals',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Consumed',
+                        value: '${monthEaten.toStringAsFixed(0)} kcal',
+                        color: const Color(0xFFFB923C),
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Burned',
+                        value: '${monthBurned.toStringAsFixed(0)} kcal',
+                        color: const Color(0xFF38BDF8),
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Active Days',
+                        value: '$activeDays days',
+                        color: const Color(0xFF16A34A),
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatItem(
+                        label: 'Workouts',
+                        value: '$workoutDays days',
+                        color: const Color(0xFF0284C7),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Weight Progress
+        _WeightTrackingCard(
+          weightLogs: _weightLogs,
+          profile: profile,
+          onLogWeightPressed: () => _showLogWeightDialog(profile),
+          onDeleteWeight: (id) async {
+            await DatabaseHelper.instance.deleteWeightLog(id);
+            _loadData();
+          },
+        ),
+      ],
     );
   }
 }
 
 // ─────────────────────────────────────────────────
-// 7-Day Calorie Balance Chart (Samsung Health & Mi Fitness Polish)
+// Horizontal 7-Day Date Strip for Day View
+// ─────────────────────────────────────────────────
+
+class _HorizontalDateStrip extends StatelessWidget {
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onDateSelected;
+
+  const _HorizontalDateStrip({
+    required this.selectedDate,
+    required this.onDateSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    // Show 7 days centered or ending on selectedDate: 3 days before, selected, 3 days after
+    final days = List.generate(7, (i) => selectedDate.add(Duration(days: i - 3)));
+
+    return Row(
+      children: days.map((d) {
+        final isSelected = d.year == selectedDate.year &&
+            d.month == selectedDate.month &&
+            d.day == selectedDate.day;
+
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2.0),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => onDateSelected(d),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.surfaceContainerHighest.withAlpha(60),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      DateFormat('E').format(d).substring(0, 3),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isSelected
+                            ? colorScheme.onPrimary
+                            : colorScheme.onSurfaceVariant,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${d.day}',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: isSelected
+                            ? colorScheme.onPrimary
+                            : colorScheme.onSurface,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _WeekdayHeader extends StatelessWidget {
+  final String label;
+  const _WeekdayHeader({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: Colors.grey,
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// 7-Day Calorie Balance Chart (Anti-Truncation Polish)
 // ─────────────────────────────────────────────────
 
 class _WeeklyCalorieCard extends StatelessWidget {
   final List<DailySummary> summaries;
   final double dailyTarget;
+  final double workoutMinutes;
 
   const _WeeklyCalorieCard({
     required this.summaries,
     required this.dailyTarget,
+    this.workoutMinutes = 0.0,
   });
 
   @override
@@ -295,13 +1100,12 @@ class _WeeklyCalorieCard extends StatelessWidget {
         ? (totalEaten - totalBurned) / summaries.length
         : 0.0;
 
-    // Calculate dynamic scaling ceiling across both Consumed and Burned
     double maxCalorie = dailyTarget > 0 ? dailyTarget : 1500.0;
     for (final s in summaries) {
       if (s.caloriesEaten > maxCalorie) maxCalorie = s.caloriesEaten;
       if (s.caloriesBurned > maxCalorie) maxCalorie = s.caloriesBurned;
     }
-    maxCalorie = maxCalorie * 1.15; // 15% headroom
+    maxCalorie = maxCalorie * 1.15;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -313,27 +1117,26 @@ class _WeeklyCalorieCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Anti-truncation Wrap Header
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.bar_chart, color: Color(0xFF4ADE80)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '7-Day Calorie Balance',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.bar_chart, color: Color(0xFF4ADE80)),
+                    const SizedBox(width: 8),
+                    Text(
+                      '7-Day Calorie Balance',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -363,19 +1166,19 @@ class _WeeklyCalorieCard extends StatelessWidget {
 
             // Legend indicators
             Row(
-              children: [
+              children: const [
                 _ChartLegend(
-                  color: const Color(0xFF4ADE80),
+                  color: Color(0xFF4ADE80),
                   label: 'Eaten (Target)',
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 _ChartLegend(
-                  color: const Color(0xFFFB923C),
+                  color: Color(0xFFFB923C),
                   label: 'Eaten (Surplus)',
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 _ChartLegend(
-                  color: const Color(0xFF38BDF8),
+                  color: Color(0xFF38BDF8),
                   label: 'Burned',
                 ),
               ],
@@ -418,7 +1221,7 @@ class _WeeklyCalorieCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _StatItem(
-                    label: '7-Day Avg Net',
+                    label: 'Avg Net Intake',
                     value: '${avgNet.toStringAsFixed(0)} kcal',
                     color: avgNet <= dailyTarget
                         ? const Color(0xFF16A34A)
@@ -427,18 +1230,27 @@ class _WeeklyCalorieCard extends StatelessWidget {
                 ),
                 Expanded(
                   child: _StatItem(
-                    label: 'Total Burned',
+                    label: 'Workout Burn',
                     value: '${totalBurned.toStringAsFixed(0)} kcal',
                     color: const Color(0xFF0284C7),
                   ),
                 ),
-                Expanded(
-                  child: _StatItem(
-                    label: 'Total Eaten',
-                    value: '${totalEaten.toStringAsFixed(0)} kcal',
-                    color: Colors.orange.shade800,
+                if (workoutMinutes > 0)
+                  Expanded(
+                    child: _StatItem(
+                      label: 'Active Mins',
+                      value: '${workoutMinutes.toStringAsFixed(0)}m',
+                      color: const Color(0xFF38BDF8),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: _StatItem(
+                      label: 'Total Eaten',
+                      value: '${totalEaten.toStringAsFixed(0)} kcal',
+                      color: Colors.orange.shade800,
+                    ),
                   ),
-                ),
               ],
             ),
           ],
@@ -498,23 +1310,25 @@ class _SamsungHealthBarColumn extends StatelessWidget {
     } catch (_) {
       date = DateTime.now();
     }
-    final dayLabel = DateFormat('E').format(date); // Mon, Tue...
+    final dayLabel = DateFormat('E').format(date);
 
     const barMaxHeight = 100.0;
 
-    // Consumed bar calculation
     final eaten = summary.caloriesEaten;
-    final eatenFraction = maxCalorie > 0 ? (eaten / maxCalorie).clamp(0.0, 1.0) : 0.0;
-    final eatenBarHeight = math.max(eatenFraction * barMaxHeight, eaten > 0 ? 8.0 : 4.0);
+    final eatenFraction =
+        maxCalorie > 0 ? (eaten / maxCalorie).clamp(0.0, 1.0) : 0.0;
+    final eatenBarHeight =
+        math.max(eatenFraction * barMaxHeight, eaten > 0 ? 8.0 : 4.0);
     final isSurplus = targetCalories > 0 && eaten > targetCalories;
     final eatenColor = eaten <= 0
         ? colorScheme.surfaceContainerHighest
         : (isSurplus ? const Color(0xFFFB923C) : const Color(0xFF4ADE80));
 
-    // Burned bar calculation
     final burned = summary.caloriesBurned;
-    final burnedFraction = maxCalorie > 0 ? (burned / maxCalorie).clamp(0.0, 1.0) : 0.0;
-    final burnedBarHeight = math.max(burnedFraction * barMaxHeight, burned > 0 ? 8.0 : 4.0);
+    final burnedFraction =
+        maxCalorie > 0 ? (burned / maxCalorie).clamp(0.0, 1.0) : 0.0;
+    final burnedBarHeight =
+        math.max(burnedFraction * barMaxHeight, burned > 0 ? 8.0 : 4.0);
     final burnedColor = burned <= 0
         ? colorScheme.surfaceContainerHighest
         : const Color(0xFF38BDF8);
@@ -535,7 +1349,6 @@ class _SamsungHealthBarColumn extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Consumed / Net text
           Text(
             summary.netCalories > 0
                 ? summary.netCalories.toStringAsFixed(0)
@@ -547,15 +1360,12 @@ class _SamsungHealthBarColumn extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-
-          // Dual rounded vertical pill bars
           SizedBox(
             height: barMaxHeight,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                // Consumed Pill Bar
                 Container(
                   width: 7,
                   height: eatenBarHeight,
@@ -565,7 +1375,6 @@ class _SamsungHealthBarColumn extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 3),
-                // Burned Pill Bar
                 Container(
                   width: 7,
                   height: burnedBarHeight,
@@ -578,8 +1387,6 @@ class _SamsungHealthBarColumn extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-
-          // Day label with today indicator
           Text(
             dayLabel,
             style: TextStyle(
@@ -699,33 +1506,31 @@ class _MacroAdherenceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.pie_chart_outline,
-                          color: Color(0xFFFB923C)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Macro Balance',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.pie_chart_outline,
+                        color: Color(0xFFFB923C)),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Macro Balance',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withAlpha(25),
+                    color: colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -733,7 +1538,7 @@ class _MacroAdherenceCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Colors.deepOrange.shade800,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -741,20 +1546,19 @@ class _MacroAdherenceCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Actual 7-day distribution vs recommended target',
+              'Actual Distribution vs Recommended Target',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
             if (!hasData)
               Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16.0),
                   child: Text(
-                    'No food logged in the last 7 days.\nLog meals to view your macro balance.',
-                    textAlign: TextAlign.center,
+                    'No food logs found for this period.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.outline,
                     ),
@@ -762,26 +1566,25 @@ class _MacroAdherenceCard extends StatelessWidget {
                 ),
               )
             else ...[
-              // Samsung Health Actual vs Target Progress Bars
-              _MacroTargetRow(
+              _MacroBarRow(
                 label: 'Carbohydrates',
-                grams: macroSummary.totalCarbsGrams,
+                actualGrams: macroSummary.totalCarbsGrams,
                 actualPct: macroSummary.carbsPercent,
                 targetPct: targetCarbPct,
                 color: const Color(0xFFFB923C),
               ),
               const SizedBox(height: 12),
-              _MacroTargetRow(
+              _MacroBarRow(
                 label: 'Protein',
-                grams: macroSummary.totalProteinGrams,
+                actualGrams: macroSummary.totalProteinGrams,
                 actualPct: macroSummary.proteinPercent,
                 targetPct: targetProteinPct,
                 color: const Color(0xFF4ADE80),
               ),
               const SizedBox(height: 12),
-              _MacroTargetRow(
+              _MacroBarRow(
                 label: 'Fat',
-                grams: macroSummary.totalFatGrams,
+                actualGrams: macroSummary.totalFatGrams,
                 actualPct: macroSummary.fatPercent,
                 targetPct: targetFatPct,
                 color: const Color(0xFF38BDF8),
@@ -794,16 +1597,16 @@ class _MacroAdherenceCard extends StatelessWidget {
   }
 }
 
-class _MacroTargetRow extends StatelessWidget {
+class _MacroBarRow extends StatelessWidget {
   final String label;
-  final double grams;
+  final double actualGrams;
   final double actualPct;
   final int targetPct;
   final Color color;
 
-  const _MacroTargetRow({
+  const _MacroBarRow({
     required this.label,
-    required this.grams,
+    required this.actualGrams,
     required this.actualPct,
     required this.targetPct,
     required this.color,
@@ -820,33 +1623,10 @@ class _MacroTargetRow extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration:
-                        BoxDecoration(color: color, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 13),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '(${grams.toStringAsFixed(1)}g)',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-                  ),
-                ],
-              ),
+            Text(
+              '$label (${actualGrams.toStringAsFixed(0)}g)',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
-            const SizedBox(width: 8),
             Text(
               '${actualPct.toStringAsFixed(1)}% / $targetPct%',
               style: TextStyle(
@@ -919,7 +1699,6 @@ class _WeightTrackingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Clean uncrowded header: "Weight & BMI" + Inline "+ Log Weight" button
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -952,191 +1731,154 @@ class _WeightTrackingCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Healthy Weight & BMI Progress',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
             const SizedBox(height: 12),
 
-            // Current metrics banner
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withAlpha(80),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Current Weight',
+                          'Latest Weight',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontSize: 10,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text(
                           '${currentWeight.toStringAsFixed(1)} kg',
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          'Current BMI',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            fontSize: 10,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          bmi.toStringAsFixed(1),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: bmiColor,
-                          ),
-                        ),
-                      ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: bmiColor.withAlpha(25),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: bmiColor.withAlpha(60)),
                     ),
-                  ),
-                  Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Status',
+                          'BMI Score',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontSize: 10,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: bmiColor.withAlpha(25),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            bmiCategory.label,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: bmiColor,
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Text(
+                              bmi.toStringAsFixed(1),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: bmiColor,
+                              ),
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: bmiColor.withAlpha(40),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  bmiCategory.label,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: bmiColor,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
 
-            // Weight History List
-            Text(
-              'Recent Check-ins',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-
             if (weightLogs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12.0),
-                child: Center(
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8.0),
                   child: Text(
-                    'No weight check-ins recorded yet.\nTap "Log Weight" above to add your first check-in.',
-                    textAlign: TextAlign.center,
+                    'No weight logs yet. Tap "+ Log Weight" to record.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.outline,
                     ),
                   ),
                 ),
               )
-            else
-              ...List.generate(
-                math.min(weightLogs.length, 5),
-                (index) {
-                  final item = weightLogs[index];
-                  double? delta;
-                  if (index + 1 < weightLogs.length) {
-                    delta = item.weightKg - weightLogs[index + 1].weightKg;
-                  }
-
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      radius: 14,
-                      backgroundColor: Colors.teal,
-                      child: Icon(Icons.scale, size: 14, color: Colors.white),
-                    ),
-                    title: Text(
-                      '${item.weightKg.toStringAsFixed(1)} kg',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(item.date),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (delta != null) ...[
-                          Icon(
-                            delta > 0
-                                ? Icons.arrow_upward
-                                : delta < 0
-                                    ? Icons.arrow_downward
-                                    : Icons.remove,
-                            size: 14,
-                            color: delta > 0
-                                ? Colors.orange
-                                : delta < 0
-                                    ? Colors.green
-                                    : Colors.grey,
-                          ),
-                          const SizedBox(width: 2),
+            else ...[
+              Text(
+                'Recent Entries',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...weightLogs.take(5).map((log) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        log.date,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            '${delta.abs().toStringAsFixed(1)} kg',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: delta > 0
-                                  ? Colors.orange
-                                  : delta < 0
-                                      ? Colors.green
-                                      : Colors.grey,
+                            '${log.weightKg.toStringAsFixed(1)} kg',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
+                          if (log.id != null)
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 14),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              onPressed: () => onDeleteWeight(log.id!),
+                            ),
                         ],
-                        if (item.id != null)
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                            color: colorScheme.error,
-                            onPressed: () => onDeleteWeight(item.id!),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
           ],
         ),
       ),
