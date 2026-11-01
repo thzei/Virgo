@@ -343,7 +343,7 @@ void main() {
   });
 
   group('Phase 6 - UI Component Rendering Tests', () {
-    testWidgets('LogActivityScreen renders TabBar, Category Filter Chips and switches to 30-Day Program', (
+    testWidgets('LogActivityScreen renders Active 30-Day Program banner, Category Filter Chips and opens 30-Day Calendar', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 3600);
@@ -375,9 +375,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify TabBar is present with 2 tabs
-      expect(find.text('Activity Library'), findsOneWidget);
-      expect(find.text('30-Day Program'), findsOneWidget);
+      // Verify Active 30-Day Program banner
+      expect(find.text('ACTIVE 30-DAY PROGRAM'), findsOneWidget);
+      expect(find.text('30-Day Muscle Hypertrophy'), findsOneWidget);
+      expect(find.text('View 30-Day Calendar'), findsOneWidget);
 
       // Verify category filter chips
       expect(find.text('All'), findsOneWidget);
@@ -386,17 +387,16 @@ void main() {
       expect(find.text('🏃 Cardio'), findsOneWidget);
       expect(find.text('🏸 Sports'), findsOneWidget);
 
-      // Switch to 30-Day Program tab
-      await tester.tap(find.text('30-Day Program'));
-      await tester.pumpAndSettle();
+      // Tap View 30-Day Calendar button
+      await tester.tap(find.text('View 30-Day Calendar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-      // Verify 30-day program header and routine card
-      expect(find.textContaining('30-Day Muscle Hypertrophy'), findsOneWidget);
-      expect(find.text("Today's Prescribed Routine"), findsOneWidget);
+      // Verify 30-day program schedule
       expect(find.text('30-Day Program Schedule'), findsOneWidget);
     });
 
-    testWidgets('DashboardScreen renders Today\'s Routine highlight card and Recommended food chips', (
+    testWidgets('DashboardScreen renders Today\'s Workout Plan hero card and Recommended food chips', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 3600);
@@ -457,10 +457,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify Today's Routine section rendered
-      expect(find.text("Today's Routine"), findsOneWidget);
+      // Verify Today's Workout Plan section rendered
+      expect(find.text("Today's Workout Plan"), findsOneWidget);
       expect(find.textContaining('DAY 1 OF 30'), findsOneWidget);
-      expect(find.textContaining('Log Routine'), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
 
       // Verify Recommended for You chip row is rendered inside meal cards
       expect(find.text('Recommended for You'), findsAtLeastNWidgets(1));

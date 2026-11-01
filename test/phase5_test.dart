@@ -377,12 +377,12 @@ void main() {
       expect(find.text('Dinner'), findsOneWidget);
       expect(find.text('Late Snack'), findsOneWidget);
 
-      // Verify slot subtotal and Asian Standard tag
+      // Verify slot subtotal and clean BMI pill
       expect(find.text('300 kcal'), findsOneWidget);
-      expect(find.text('(Asian Standard)'), findsOneWidget);
+      expect(find.textContaining('BMI'), findsOneWidget);
     });
 
-    testWidgets('LogMealScreen renders 5 meal slot chips and neutral food library', (
+    testWidgets('LogMealScreen renders 5 meal slot cards and opens food search', (
       tester,
     ) async {
       final container = ProviderContainer(
@@ -422,7 +422,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify slot chips
+      // Verify all 5 slots are rendered
       expect(find.text('Breakfast'), findsAtLeastNWidgets(1));
       expect(find.text('Lunch'), findsOneWidget);
       expect(find.text('Afternoon Snack'), findsOneWidget);
@@ -432,7 +432,12 @@ void main() {
       // Verify search input neutral phrasing
       expect(find.text('Search Verified Food Library...'), findsOneWidget);
 
-      // Verify recent foods chip
+      // Tapping + Add opens FoodSearchScreen with Recent Foods
+      await tester.tap(find.text('+ Add').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Verify recent foods chip inside FoodSearchScreen
       expect(find.text('Recent Foods'), findsOneWidget);
       expect(find.text('Nasi Lemak (400 kcal)'), findsOneWidget);
     });

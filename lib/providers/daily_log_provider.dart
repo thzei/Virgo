@@ -82,8 +82,8 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
 
   @override
   DailyLogState build() {
-    // Eagerly load today's logs.
-    _loadTodayLogs();
+    // Eagerly load today's logs via microtask so build() returns initialized state first.
+    Future.microtask(() => _loadTodayLogs());
     return const DailyLogState(isLoading: true);
   }
 
@@ -183,4 +183,11 @@ final remainingCaloriesProvider = Provider<double>((ref) {
       target - logState.totalCaloriesConsumed + logState.totalCaloriesBurned;
   if (remaining.isNaN || remaining.isInfinite) return 0.0;
   return double.parse(remaining.toStringAsFixed(1));
+});
+
+/// Reactive Macro summary for today's consumed foods.
+final todayMacroSummaryProvider = FutureProvider<MacroSummary>((ref) async {
+  ref.watch(dailyLogProvider);
+  final today = _todayDate();
+  return await DatabaseHelper.instance.getMacroSummaryBetweenDates(today, today);
 });

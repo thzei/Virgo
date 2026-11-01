@@ -9,7 +9,8 @@ import '../../providers/user_profile_provider.dart';
 import '../main_navigation_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({super.key});
+  final bool startAtForm;
+  const OnboardingScreen({super.key, this.startAtForm = false});
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -17,6 +18,11 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  // Intro Carousel state
+  late bool _showIntro;
+  final PageController _pageController = PageController();
+  int _currentSlide = 0;
 
   // Form field controllers
   final _ageController = TextEditingController();
@@ -31,7 +37,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final Set<String> _dietaryPreferences = {};
 
   @override
+  void initState() {
+    super.initState();
+    _showIntro = !widget.startAtForm;
+  }
+
+  @override
   void dispose() {
+    _pageController.dispose();
     _ageController.dispose();
     _heightController.dispose();
     _weightController.dispose();
@@ -83,10 +96,189 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showIntro) {
+      return _buildIntroCarousel(context);
+    }
+    return _buildBiometricForm(context);
+  }
+
+  Widget _buildIntroCarousel(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    final slides = [
+      const _IntroSlideData(
+        icon: Icons.local_fire_department_rounded,
+        iconColor: Color(0xFF4ADE80),
+        title: 'Personalized Daily Calories',
+        subtitle:
+            'Calibrated resting burn (BMR) and daily baseline expenditure customized to Southeast Asian metabolic equations and your activity level.',
+      ),
+      const _IntroSlideData(
+        icon: Icons.restaurant_menu_rounded,
+        iconColor: Color(0xFFFB923C),
+        title: 'Balanced Plate & 5 Meal Slots',
+        subtitle:
+            'Structure your nutrition into 5 distinct meal slots with the authentic Malaysian MOH Suku Suku Separuh (Quarter-Quarter-Half) plate architecture.',
+      ),
+      const _IntroSlideData(
+        icon: Icons.fitness_center_rounded,
+        iconColor: Color(0xFF38BDF8),
+        title: 'Goal-Driven Progressive Training',
+        subtitle:
+            'Achieve stamina or muscle hypertrophy with our 30-day program, tracking sets, distance, dynamic MET auto-pace, and real-time fat burn.',
+      ),
+    ];
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top action bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.fitness_center, color: colorScheme.primary, size: 24),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Virgo',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _showIntro = false),
+                    child: const Text('Skip'),
+                  ),
+                ],
+              ),
+            ),
+
+            // Carousel Pages
+            Expanded(
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: slides.length,
+                onPageChanged: (idx) => setState(() => _currentSlide = idx),
+                itemBuilder: (context, index) {
+                  final s = slides[index];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 140,
+                          height: 140,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: s.iconColor.withAlpha(25),
+                            border: Border.all(
+                              color: s.iconColor.withAlpha(80),
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(s.icon, size: 68, color: s.iconColor),
+                        ),
+                        const SizedBox(height: 36),
+                        Text(
+                          s.title,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          s.subtitle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // Dots & Navigation
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+              child: Column(
+                children: [
+                  // Indicators
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(slides.length, (idx) {
+                      final isActive = idx == _currentSlide;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: isActive ? 24 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? colorScheme.primary
+                              : colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: FilledButton(
+                      onPressed: () {
+                        if (_currentSlide < slides.length - 1) {
+                          _pageController.nextPage(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                          );
+                        } else {
+                          setState(() => _showIntro = false);
+                        }
+                      },
+                      child: Text(
+                        _currentSlide == slides.length - 1
+                            ? 'Get Started with Profile'
+                            : 'Next',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBiometricForm(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Revisit Intro Guide',
+          onPressed: () => setState(() => _showIntro = true),
+        ),
+        title: const Text('Biometric Setup'),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
@@ -95,7 +287,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 12),
                 // --- Header ---
                 Icon(Icons.fitness_center, size: 48, color: colorScheme.primary),
                 const SizedBox(height: 8),
@@ -118,7 +309,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 24),
 
                 // --- Gender ---
-                _SectionLabel(label: 'Gender'),
+                const _SectionLabel(label: 'Gender'),
                 const SizedBox(height: 8),
                 SegmentedButton<Gender>(
                   segments: const [
@@ -221,7 +412,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 16),
 
                 // --- Physical Activity Level ---
-                _SectionLabel(label: 'Physical Activity Level (PAL)'),
+                const _SectionLabel(label: 'Physical Activity Level (PAL)'),
                 const SizedBox(height: 8),
                 RadioGroup<ActivityLevel>(
                   groupValue: _activityLevel,
@@ -242,7 +433,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 16),
 
                 // --- Fitness Goal ---
-                _SectionLabel(label: 'Goal'),
+                const _SectionLabel(label: 'Goal'),
                 const SizedBox(height: 8),
                 SegmentedButton<FitnessGoal>(
                   segments: const [
@@ -266,7 +457,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 16),
 
                 // --- Dietary Preferences ---
-                _SectionLabel(label: 'Dietary Preferences'),
+                const _SectionLabel(label: 'Dietary Preferences'),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -295,7 +486,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 16),
 
                 // --- User Type ---
-                _SectionLabel(label: 'User Type'),
+                const _SectionLabel(label: 'User Type'),
                 const SizedBox(height: 8),
                 SegmentedButton<bool>(
                   segments: const [
@@ -375,6 +566,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ),
     );
   }
+}
+
+class _IntroSlideData {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+
+  const _IntroSlideData({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+  });
 }
 
 class _SectionLabel extends StatelessWidget {

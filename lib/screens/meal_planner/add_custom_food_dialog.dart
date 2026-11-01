@@ -137,7 +137,7 @@ class _AddCustomFoodDialogState extends State<AddCustomFoodDialog> {
                   controller: _portionController,
                   decoration: const InputDecoration(
                     labelText: 'Serving Size Description *',
-                    hintText: 'e.g. 1 bowl (250g), 2 slices',
+                    hintText: 'e.g. 1 bowl (250g), 2 slices, 1 plate',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) {

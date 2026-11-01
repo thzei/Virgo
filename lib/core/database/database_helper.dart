@@ -327,6 +327,18 @@ class DatabaseHelper {
 
     await _createIndexes(db);
 
+    // Deduplicate any pre-existing duplicate foods and activities
+    await db.execute('''
+      DELETE FROM foods WHERE id NOT IN (
+        SELECT MIN(id) FROM foods GROUP BY name, is_custom
+      )
+    ''');
+    await db.execute('''
+      DELETE FROM activities WHERE id NOT IN (
+        SELECT MIN(id) FROM activities GROUP BY name, category
+      )
+    ''');
+
     // If foods table has less than 40 items or activities has less than 27 items, re-seed defaults
     final count = Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM foods WHERE is_custom = 0'),
@@ -771,12 +783,18 @@ class DatabaseHelper {
       },
     ];
 
+    final existingFoods = await db.query(
+      'foods',
+      columns: ['name'],
+      where: 'is_custom = 0',
+    );
+    final existingFoodNames =
+        existingFoods.map((f) => f['name'] as String).toSet();
+
     for (final food in defaultFoods) {
-      batch.insert(
-        'foods',
-        food,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      if (!existingFoodNames.contains(food['name'])) {
+        batch.insert('foods', food);
+      }
     }
 
     final defaultActivities = <Map<String, dynamic>>[
@@ -978,22 +996,37 @@ class DatabaseHelper {
       },
     ];
 
+    final existingActs = await db.query(
+      'activities',
+      columns: ['name', 'category'],
+    );
+    final existingActKeys = existingActs
+        .map((a) => '${a['name']}_${a['category']}')
+        .toSet();
+
     for (final act in defaultActivities) {
-      batch.insert(
-        'activities',
-        act,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      if (!existingActKeys.contains('${act['name']}_${act['category']}')) {
+        batch.insert('activities', act);
+      }
     }
 
     await batch.commit(noResult: true);
   }
 
   /// Public entry-point that seeds authentic MyFCD data and categorized activities.
-  /// Safe to call at any time.
+  /// Safe to call at any time without duplicating existing records.
   Future<void> seedDefaultData() async {
     final db = await database;
-    await seedInitialData(db);
+    final foodCount = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM foods WHERE is_custom = 0'),
+    );
+    final actCount = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM activities'),
+    );
+    if ((foodCount == null || foodCount < 40) ||
+        (actCount == null || actCount < 27)) {
+      await seedInitialData(db);
+    }
   }
 
   /// Alias for backward compatibility.

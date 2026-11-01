@@ -10,6 +10,7 @@ import '../../providers/daily_log_provider.dart';
 import '../../providers/program_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../meal_planner/log_meal_screen.dart';
+import '../settings/health_guide_screen.dart';
 import '../settings/settings_screen.dart';
 import '../workout_tracker/log_activity_screen.dart';
 
@@ -77,6 +78,35 @@ class _DashboardBody extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (logState.error != null && logState.logs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12.0),
+              child: Card(
+                color: colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded,
+                          color: colorScheme.onErrorContainer),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Could not load today\'s logs',
+                          style: TextStyle(color: colorScheme.onErrorContainer),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(dailyLogProvider.notifier).loadTodayLogs(),
+                        child: const Text('RETRY'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
           // --- Calorie Ring Card ---
           _CalorieRingCard(
             target: target,
@@ -138,12 +168,12 @@ class _DashboardBody extends ConsumerWidget {
           }),
           const SizedBox(height: 24),
 
-          // ─── 30-DAY PROGRAM ROUTINE HIGHLIGHT ───
+          // ─── 30-DAY PROGRAM WORKOUT HERO CARD (Mi Fitness / Samsung Health) ───
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                "Today's Routine",
+                "Today's Workout Plan",
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -712,14 +742,6 @@ class _CalorieRingCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Remaining = Target − Eaten + Burned',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
           ],
         ),
       ),
@@ -860,50 +882,52 @@ class _BiometricSummaryCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Text(
-                    'Biometric Summary',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Biometrics',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.info_outline, size: 18),
+                      tooltip: 'Health & Calculation Guide',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const HealthGuideScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: bmiColor.withAlpha(30),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: bmiColor, width: 1.5),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'BMI ${bmi.toStringAsFixed(1)}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: bmiColor,
-                          fontWeight: FontWeight.bold,
-                        ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: bmiColor.withAlpha(25),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: bmiColor, width: 1.5),
+                    ),
+                    child: Text(
+                      'BMI ${bmi.toStringAsFixed(1)} • ${bmiCategory.label}',
+                      style: TextStyle(
+                        color: bmiColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        bmiCategory.label,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: bmiColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '(Asian Standard)',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],
@@ -916,7 +940,7 @@ class _BiometricSummaryCard extends StatelessWidget {
                   child: _MetricTile(
                     label: 'BMR',
                     value: '${bmr.toStringAsFixed(0)} kcal',
-                    subtitle: isAthlete ? 'Katch-McArdle' : 'Henry Oxford',
+                    subtitle: 'Resting Burn',
                     icon: Icons.favorite_outline,
                     color: Colors.red.shade300,
                   ),
@@ -926,7 +950,7 @@ class _BiometricSummaryCard extends StatelessWidget {
                   child: _MetricTile(
                     label: 'TDEE',
                     value: '${tdee.toStringAsFixed(0)} kcal',
-                    subtitle: 'BMR × PAL',
+                    subtitle: 'Daily Baseline',
                     icon: Icons.bolt_outlined,
                     color: Colors.amber.shade700,
                   ),
@@ -1319,8 +1343,8 @@ class _TodayRoutineCard extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        routine.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        'Day ${routine.dayNumber} • ${routine.title}',
+                        style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                         maxLines: 1,
@@ -1420,7 +1444,7 @@ class _TodayRoutineCard extends ConsumerWidget {
                       label: Text(
                         routine.isRestDay
                             ? 'Mark Rest Day Completed'
-                            : 'Log Routine (${routine.exercises.length} Exercises)',
+                            : 'Start',
                       ),
                       onPressed: () async {
                         await ref

@@ -54,7 +54,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       final startD = now.subtract(const Duration(days: 6));
       final startDateStr = DateFormat('yyyy-MM-dd').format(startD);
       final endDateStr = DateFormat('yyyy-MM-dd').format(now);
-      final macros = await db.getMacroSummaryBetweenDates(startDateStr, endDateStr);
+      final macros =
+          await db.getMacroSummaryBetweenDates(startDateStr, endDateStr);
 
       final weights = await db.getWeightLogs(limit: 30);
 
@@ -101,7 +102,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   children: [
                     TextFormField(
                       controller: controller,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Weight (kg)',
                         hintText: 'e.g. 70.5',
@@ -110,11 +112,14 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         prefixIcon: Icon(Icons.scale),
                       ),
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'^\d{0,3}\.?\d{0,2}')),
+                        FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d{0,3}\.?\d{0,2}')),
                       ],
                       validator: (value) {
                         final parsed = double.tryParse(value?.trim() ?? '');
-                        if (parsed == null || parsed.isNaN || parsed.isInfinite) {
+                        if (parsed == null ||
+                            parsed.isNaN ||
+                            parsed.isInfinite) {
                           return 'Please enter a valid weight';
                         }
                         if (parsed < 25.0 || parsed > 300.0) {
@@ -160,12 +165,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     final weight = double.parse(controller.text.trim());
                     final scaffoldMessenger = ScaffoldMessenger.of(context);
                     final navigator = Navigator.of(dialogCtx);
-                    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+                    final dateStr =
+                        DateFormat('yyyy-MM-dd').format(selectedDate);
 
                     final log = WeightLog(date: dateStr, weightKg: weight);
                     await DatabaseHelper.instance.insertWeightLog(log);
 
-                    // Update user profile reactively if logging for today or latest
                     if (profile != null) {
                       await ref
                           .read(userProfileProvider.notifier)
@@ -181,7 +186,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                               heightCm: profile.heightCm,
                             )
                           : 0.0;
-                      final cat = BiometricCalculator.getMohBmiCategory(bmi).label;
+                      final cat =
+                          BiometricCalculator.getMohBmiCategory(bmi).label;
                       scaffoldMessenger.showSnackBar(
                         SnackBar(
                           content: Text(
@@ -207,6 +213,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final profileAsync = ref.watch(userProfileProvider);
     final profile = profileAsync.value;
     final targetCalories = ref.watch(targetCaloriesProvider);
+    final goal = profile?.goal ?? FitnessGoal.maintenance;
 
     return Scaffold(
       appBar: AppBar(
@@ -220,19 +227,14 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showLogWeightDialog(profile),
-        icon: const Icon(Icons.add),
-        label: const Text('Log Weight'),
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
-      ),
+      // FAB removed to prevent overlapping card content
+      floatingActionButton: null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadData,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                 children: [
                   // --- 7-Day Calorie Balance Chart ---
                   _WeeklyCalorieCard(
@@ -241,8 +243,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // --- Suku Suku Separuh / Macro Adherence Card ---
-                  _MacroAdherenceCard(macroSummary: _macroSummary),
+                  // --- Macro Balance Card (Samsung Health Style) ---
+                  _MacroAdherenceCard(
+                    macroSummary: _macroSummary,
+                    goal: goal,
+                  ),
                   const SizedBox(height: 16),
 
                   // --- Weight Progress & MOH Classification ---
@@ -263,7 +268,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 }
 
 // ─────────────────────────────────────────────────
-// 7-Day Calorie Balance Chart Widget
+// 7-Day Calorie Balance Chart (Samsung Health & Mi Fitness Polish)
 // ─────────────────────────────────────────────────
 
 class _WeeklyCalorieCard extends StatelessWidget {
@@ -290,6 +295,16 @@ class _WeeklyCalorieCard extends StatelessWidget {
         ? (totalEaten - totalBurned) / summaries.length
         : 0.0;
 
+    // Calculate dynamic scaling ceiling across both Consumed and Burned
+    double maxCalorie = dailyTarget > 0 ? dailyTarget : 1500.0;
+    for (final s in summaries) {
+      if (s.caloriesEaten > maxCalorie) maxCalorie = s.caloriesEaten;
+      if (s.caloriesBurned > maxCalorie) maxCalorie = s.caloriesBurned;
+    }
+    maxCalorie = maxCalorie * 1.15; // 15% headroom
+
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -304,7 +319,7 @@ class _WeeklyCalorieCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(Icons.bar_chart, color: Colors.teal),
+                      const Icon(Icons.bar_chart, color: Color(0xFF4ADE80)),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -320,17 +335,18 @@ class _WeeklyCalorieCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.teal.withAlpha(25),
+                    color: const Color(0xFF4ADE80).withAlpha(25),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     'Target: ${dailyTarget.toStringAsFixed(0)} kcal',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: Colors.teal.shade800,
+                      color: Color(0xFF16A34A),
                     ),
                   ),
                 ),
@@ -343,11 +359,32 @@ class _WeeklyCalorieCard extends StatelessWidget {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Bar Chart Area
+            // Legend indicators
+            Row(
+              children: [
+                _ChartLegend(
+                  color: const Color(0xFF4ADE80),
+                  label: 'Eaten (Target)',
+                ),
+                const SizedBox(width: 12),
+                _ChartLegend(
+                  color: const Color(0xFFFB923C),
+                  label: 'Eaten (Surplus)',
+                ),
+                const SizedBox(width: 12),
+                _ChartLegend(
+                  color: const Color(0xFF38BDF8),
+                  label: 'Burned',
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Vertical Rounded Pill Bars Area
             SizedBox(
-              height: 160,
+              height: 170,
               child: summaries.isEmpty
                   ? Center(
                       child: Text(
@@ -360,10 +397,13 @@ class _WeeklyCalorieCard extends StatelessWidget {
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: summaries.map((s) {
+                        final isToday = s.date == todayStr;
                         return Expanded(
-                          child: _BarColumn(
+                          child: _SamsungHealthBarColumn(
                             summary: s,
                             targetCalories: dailyTarget,
+                            maxCalorie: maxCalorie,
+                            isToday: isToday,
                           ),
                         );
                       }).toList(growable: false),
@@ -380,21 +420,23 @@ class _WeeklyCalorieCard extends StatelessWidget {
                   child: _StatItem(
                     label: '7-Day Avg Net',
                     value: '${avgNet.toStringAsFixed(0)} kcal',
-                    color: avgNet <= dailyTarget ? Colors.teal : Colors.orange,
+                    color: avgNet <= dailyTarget
+                        ? const Color(0xFF16A34A)
+                        : Colors.orange.shade800,
                   ),
                 ),
                 Expanded(
                   child: _StatItem(
                     label: 'Total Burned',
                     value: '${totalBurned.toStringAsFixed(0)} kcal',
-                    color: Colors.indigo,
+                    color: const Color(0xFF0284C7),
                   ),
                 ),
                 Expanded(
                   child: _StatItem(
                     label: 'Total Eaten',
                     value: '${totalEaten.toStringAsFixed(0)} kcal',
-                    color: Colors.amber.shade800,
+                    color: Colors.orange.shade800,
                   ),
                 ),
               ],
@@ -406,13 +448,43 @@ class _WeeklyCalorieCard extends StatelessWidget {
   }
 }
 
-class _BarColumn extends StatelessWidget {
+class _ChartLegend extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _ChartLegend({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
+        ),
+      ],
+    );
+  }
+}
+
+class _SamsungHealthBarColumn extends StatelessWidget {
   final DailySummary summary;
   final double targetCalories;
+  final double maxCalorie;
+  final bool isToday;
 
-  const _BarColumn({
+  const _SamsungHealthBarColumn({
     required this.summary,
     required this.targetCalories,
+    required this.maxCalorie,
+    required this.isToday,
   });
 
   @override
@@ -428,46 +500,106 @@ class _BarColumn extends StatelessWidget {
     }
     final dayLabel = DateFormat('E').format(date); // Mon, Tue...
 
-    final net = summary.netCalories;
-    final maxRef = math.max(targetCalories * 1.3, 1000.0);
-    final fraction = (net / maxRef).clamp(0.0, 1.0);
-    final barHeight = fraction * 110.0;
+    const barMaxHeight = 100.0;
 
-    final isOverTarget = net > targetCalories && targetCalories > 0;
-    final isZero = net <= 0;
+    // Consumed bar calculation
+    final eaten = summary.caloriesEaten;
+    final eatenFraction = maxCalorie > 0 ? (eaten / maxCalorie).clamp(0.0, 1.0) : 0.0;
+    final eatenBarHeight = math.max(eatenFraction * barMaxHeight, eaten > 0 ? 8.0 : 4.0);
+    final isSurplus = targetCalories > 0 && eaten > targetCalories;
+    final eatenColor = eaten <= 0
+        ? colorScheme.surfaceContainerHighest
+        : (isSurplus ? const Color(0xFFFB923C) : const Color(0xFF4ADE80));
 
-    final barColor = isZero
-        ? colorScheme.outlineVariant
-        : isOverTarget
-            ? Colors.orange.shade700
-            : Colors.teal.shade600;
+    // Burned bar calculation
+    final burned = summary.caloriesBurned;
+    final burnedFraction = maxCalorie > 0 ? (burned / maxCalorie).clamp(0.0, 1.0) : 0.0;
+    final burnedBarHeight = math.max(burnedFraction * barMaxHeight, burned > 0 ? 8.0 : 4.0);
+    final burnedColor = burned <= 0
+        ? colorScheme.surfaceContainerHighest
+        : const Color(0xFF38BDF8);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: isToday
+          ? BoxDecoration(
+              color: colorScheme.primary.withAlpha(20),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: colorScheme.primary.withAlpha(80),
+                width: 1.0,
+              ),
+            )
+          : null,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          // Consumed / Net text
           Text(
-            net > 0 ? net.toStringAsFixed(0) : '-',
-            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Container(
-            height: math.max(barHeight, 4.0),
-            decoration: BoxDecoration(
-              color: barColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+            summary.netCalories > 0
+                ? summary.netCalories.toStringAsFixed(0)
+                : (eaten > 0 ? eaten.toStringAsFixed(0) : '-'),
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
+              color: isToday ? colorScheme.primary : colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
+
+          // Dual rounded vertical pill bars
+          SizedBox(
+            height: barMaxHeight,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // Consumed Pill Bar
+                Container(
+                  width: 7,
+                  height: eatenBarHeight,
+                  decoration: BoxDecoration(
+                    color: eatenColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 3),
+                // Burned Pill Bar
+                Container(
+                  width: 7,
+                  height: burnedBarHeight,
+                  decoration: BoxDecoration(
+                    color: burnedColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+
+          // Day label with today indicator
           Text(
             dayLabel,
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurfaceVariant,
+              fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
+              color: isToday
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
             ),
           ),
+          if (isToday)
+            Container(
+              margin: const EdgeInsets.only(top: 2),
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
         ],
       ),
     );
@@ -510,13 +642,17 @@ class _StatItem extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────
-// Macro Adherence Card (Suku Suku Separuh)
+// Macro Balance Card (Samsung Health Style Actual vs Target)
 // ─────────────────────────────────────────────────
 
 class _MacroAdherenceCard extends StatelessWidget {
   final MacroSummary macroSummary;
+  final FitnessGoal goal;
 
-  const _MacroAdherenceCard({required this.macroSummary});
+  const _MacroAdherenceCard({
+    required this.macroSummary,
+    required this.goal,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -528,6 +664,32 @@ class _MacroAdherenceCard extends StatelessWidget {
         macroSummary.totalFatGrams;
 
     final hasData = totalGrams > 0;
+
+    final int targetCarbPct;
+    final int targetProteinPct;
+    final int targetFatPct;
+    final String goalBadgeText;
+
+    switch (goal) {
+      case FitnessGoal.weightLoss:
+        targetCarbPct = 40;
+        targetProteinPct = 35;
+        targetFatPct = 25;
+        goalBadgeText = 'High Protein';
+        break;
+      case FitnessGoal.weightGain:
+        targetCarbPct = 45;
+        targetProteinPct = 30;
+        targetFatPct = 25;
+        goalBadgeText = 'High Protein';
+        break;
+      case FitnessGoal.maintenance:
+        targetCarbPct = 50;
+        targetProteinPct = 25;
+        targetFatPct = 25;
+        goalBadgeText = 'Balanced Plate';
+        break;
+    }
 
     return Card(
       elevation: 2,
@@ -543,11 +705,12 @@ class _MacroAdherenceCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(Icons.pie_chart_outline, color: Colors.orange),
+                      const Icon(Icons.pie_chart_outline,
+                          color: Color(0xFFFB923C)),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          'Macro Adherence (7-Day)',
+                          'Macro Balance',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -559,17 +722,18 @@ class _MacroAdherenceCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withAlpha(30),
+                    color: Colors.orange.withAlpha(25),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'Balanced Plate Split',
+                  child: Text(
+                    goalBadgeText,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Colors.deepOrange,
+                      color: Colors.deepOrange.shade800,
                     ),
                   ),
                 ),
@@ -577,7 +741,7 @@ class _MacroAdherenceCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Balanced Plate Split (25% Protein, 25% Carbs, 50% Greens)',
+              'Actual 7-day distribution vs recommended target',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -589,7 +753,7 @@ class _MacroAdherenceCard extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16.0),
                   child: Text(
-                    'No food logged in the last 7 days.\nLog meals to view your macro distribution.',
+                    'No food logged in the last 7 days.\nLog meals to view your macro balance.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.outline,
@@ -598,65 +762,29 @@ class _MacroAdherenceCard extends StatelessWidget {
                 ),
               )
             else ...[
-              // Segmented Macro Bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  height: 18,
-                  child: Row(
-                    children: [
-                      if (macroSummary.carbsPercent > 0)
-                        Expanded(
-                          flex: (macroSummary.carbsPercent * 10).toInt(),
-                          child: Container(color: Colors.amber.shade700),
-                        ),
-                      if (macroSummary.proteinPercent > 0)
-                        Expanded(
-                          flex: (macroSummary.proteinPercent * 10).toInt(),
-                          child: Container(color: Colors.red.shade400),
-                        ),
-                      if (macroSummary.fatPercent > 0)
-                        Expanded(
-                          flex: (macroSummary.fatPercent * 10).toInt(),
-                          child: Container(color: Colors.teal.shade500),
-                        ),
-                    ],
-                  ),
-                ),
+              // Samsung Health Actual vs Target Progress Bars
+              _MacroTargetRow(
+                label: 'Carbohydrates',
+                grams: macroSummary.totalCarbsGrams,
+                actualPct: macroSummary.carbsPercent,
+                targetPct: targetCarbPct,
+                color: const Color(0xFFFB923C),
               ),
-              const SizedBox(height: 16),
-
-              // Macro Metric Badges
-              Row(
-                children: [
-                  Expanded(
-                    child: _MacroPill(
-                      label: 'Carbs',
-                      grams: macroSummary.totalCarbsGrams,
-                      percentage: macroSummary.carbsPercent,
-                      targetDesc: 'Target: ~50%',
-                      color: Colors.amber.shade800,
-                    ),
-                  ),
-                  Expanded(
-                    child: _MacroPill(
-                      label: 'Protein',
-                      grams: macroSummary.totalProteinGrams,
-                      percentage: macroSummary.proteinPercent,
-                      targetDesc: 'Target: ~25%',
-                      color: Colors.red.shade600,
-                    ),
-                  ),
-                  Expanded(
-                    child: _MacroPill(
-                      label: 'Fat',
-                      grams: macroSummary.totalFatGrams,
-                      percentage: macroSummary.fatPercent,
-                      targetDesc: 'Target: ~25%',
-                      color: Colors.teal.shade700,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              _MacroTargetRow(
+                label: 'Protein',
+                grams: macroSummary.totalProteinGrams,
+                actualPct: macroSummary.proteinPercent,
+                targetPct: targetProteinPct,
+                color: const Color(0xFF4ADE80),
+              ),
+              const SizedBox(height: 12),
+              _MacroTargetRow(
+                label: 'Fat',
+                grams: macroSummary.totalFatGrams,
+                actualPct: macroSummary.fatPercent,
+                targetPct: targetFatPct,
+                color: const Color(0xFF38BDF8),
               ),
             ],
           ],
@@ -666,64 +794,78 @@ class _MacroAdherenceCard extends StatelessWidget {
   }
 }
 
-class _MacroPill extends StatelessWidget {
+class _MacroTargetRow extends StatelessWidget {
   final String label;
   final double grams;
-  final double percentage;
-  final String targetDesc;
+  final double actualPct;
+  final int targetPct;
   final Color color;
 
-  const _MacroPill({
+  const _MacroTargetRow({
     required this.label,
     required this.grams,
-    required this.percentage,
-    required this.targetDesc,
+    required this.actualPct,
+    required this.targetPct,
     required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fraction = (actualPct / 100.0).clamp(0.0, 1.0);
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration:
+                        BoxDecoration(color: color, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '(${grams.toStringAsFixed(1)}g)',
+                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 8),
+            Text(
+              '${actualPct.toStringAsFixed(1)}% / $targetPct%',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: color,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          '${percentage.toStringAsFixed(1)}%',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: color,
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fraction,
+            minHeight: 8,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
-        ),
-        Text(
-          '${grams.toStringAsFixed(1)}g',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          targetDesc,
-          style: const TextStyle(fontSize: 9, color: Colors.grey),
         ),
       ],
     );
@@ -731,7 +873,7 @@ class _MacroPill extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────
-// Weight Tracking Card
+// Weight & BMI Card (No Truncation & Inline + Log Weight Button)
 // ─────────────────────────────────────────────────
 
 class _WeightTrackingCard extends StatelessWidget {
@@ -763,7 +905,7 @@ class _WeightTrackingCard extends StatelessWidget {
     final bmiCategory = BiometricCalculator.getMohBmiCategory(bmi);
 
     final bmiColor = switch (bmiCategory) {
-      BmiCategory.normal => Colors.green.shade600,
+      BmiCategory.normal => const Color(0xFF16A34A),
       BmiCategory.overweight => Colors.orange.shade700,
       BmiCategory.obese => Colors.red.shade700,
       BmiCategory.underweight => Colors.blue.shade600,
@@ -777,36 +919,42 @@ class _WeightTrackingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Clean uncrowded header: "Weight & BMI" + Inline "+ Log Weight" button
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(Icons.monitor_weight_outlined, color: Colors.teal),
+                      const Icon(Icons.monitor_weight_outlined,
+                          color: Colors.teal),
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Weight & BMI Tracking',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                      Text(
+                        'Weight & BMI',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
                   ),
                 ),
-                TextButton.icon(
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                  ),
                   onPressed: onLogWeightPressed,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Check-in'),
+                  icon: const Icon(Icons.add, size: 14),
+                  label: const Text('Log Weight', style: TextStyle(fontSize: 12)),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              'Asian Biometric Standard (Healthy Weight Range)',
+              'Healthy Weight & BMI Progress',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -869,7 +1017,7 @@ class _WeightTrackingCard extends StatelessWidget {
                     child: Column(
                       children: [
                         Text(
-                          'Asian Standard',
+                          'Status',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                             fontSize: 10,
@@ -878,7 +1026,8 @@ class _WeightTrackingCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
                             color: bmiColor.withAlpha(25),
                             borderRadius: BorderRadius.circular(6),
@@ -915,7 +1064,7 @@ class _WeightTrackingCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 12.0),
                 child: Center(
                   child: Text(
-                    'No weight check-ins recorded yet.\nTap "Check-in" to log your weight.',
+                    'No weight check-ins recorded yet.\nTap "Log Weight" above to add your first check-in.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.outline,

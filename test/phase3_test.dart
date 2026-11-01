@@ -9,7 +9,7 @@ import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
 import 'package:virgo_fitness_and_diet_tracker/providers/daily_log_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/providers/user_profile_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/screens/meal_planner/add_custom_food_dialog.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/meal_planner/log_meal_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/screens/meal_planner/food_search_screen.dart';
 import 'package:virgo_fitness_and_diet_tracker/screens/settings/settings_screen.dart';
 import 'package:virgo_fitness_and_diet_tracker/screens/workout_tracker/log_activity_screen.dart';
 
@@ -187,16 +187,16 @@ void main() {
       expect(find.text('Save Food'), findsOneWidget);
     });
 
-    testWidgets('LogMealScreen renders search and filter chips', (tester) async {
+    testWidgets('FoodSearchScreen renders search and filter chips', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
-          child: MaterialApp(home: LogMealScreen()),
+          child: MaterialApp(home: FoodSearchScreen(mealSlot: MealSlot.breakfast)),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Log Meal'), findsOneWidget);
+      expect(find.text('Add to Breakfast'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Halal'), findsOneWidget);
       expect(find.text('Vegetarian'), findsOneWidget);

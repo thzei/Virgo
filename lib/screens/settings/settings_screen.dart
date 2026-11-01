@@ -10,6 +10,7 @@ import '../../models/user_profile.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../onboarding/onboarding_screen.dart';
+import 'health_guide_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -305,6 +306,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // --- Health Guide Card ---
+                  _SectionCard(
+                    title: 'Health & Calculation Guide',
+                    icon: Icons.menu_book_outlined,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Explore the science-backed formulas behind BMR, MOH Asian BMI thresholds, Suku Suku Separuh, and real-time MET workout burns.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.arrow_forward),
+                          label: const Text('Open Health Guide'),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const HealthGuideScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
                   // --- Biometric Profile Section ---
                   _SectionCard(
                     title: 'Biometric Profile',

@@ -144,6 +144,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Verify welcoming intro carousel on first launch
+      expect(find.text('Personalized Daily Calories'), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
+
+      // Advance past intro to biometric form
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+
       expect(find.textContaining('Welcome to Virgo'), findsOneWidget);
       expect(find.text('Gender'), findsOneWidget);
       expect(find.text('Age'), findsOneWidget);
@@ -189,7 +197,7 @@ void main() {
 
       expect(find.text('Virgo Tracker'), findsOneWidget);
       expect(find.text('Daily Calorie Summary'), findsOneWidget);
-      expect(find.text('Biometric Summary'), findsOneWidget);
+      expect(find.text('Biometrics'), findsOneWidget);
       expect(find.text('Macro Breakdown'), findsOneWidget);
       expect(find.text('Log Meal'), findsAtLeastNWidgets(1));
       expect(find.text('Log Exercise'), findsAtLeastNWidgets(1));

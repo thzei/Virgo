@@ -10,6 +10,11 @@ import '../../providers/daily_log_provider.dart';
 import '../../providers/program_provider.dart';
 import '../../providers/user_profile_provider.dart';
 
+/// Unified Workouts tab inspired by Samsung Health and Mi Fitness.
+/// 1. Top Hero: 'Active 30-Day Program' banner with today's routine & 'View 30-Day Calendar'
+/// 2. Below: 'Browse Activity Library' with horizontal category chips and clean search
+/// 3. Predefined exercises strictly locked to their native tracking mode (with subtle Edit button)
+/// 4. Single-line uncrushed titles on activity cards with mode in subtitle.
 class LogActivityScreen extends ConsumerStatefulWidget {
   const LogActivityScreen({super.key});
 
@@ -73,28 +78,36 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
     }
   }
 
-  void _confirmResetProgram(BuildContext context) {
-    showDialog<void>(
+  void _onActivitySelected(Activity activity, double userWeightKg) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset 30-Day Program?'),
-        content: const Text(
-          'This will reset your current program progress back to Day 1. Your logged activities in history will not be deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              ref.read(workoutProgramProvider.notifier).resetProgram();
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('Reset'),
-          ),
-        ],
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (_) => _SamsungHealthWorkoutSheet(
+        activity: activity,
+        userWeightKg: userWeightKg,
+      ),
+    );
+  }
+
+  void _open30DayCalendarSheet(BuildContext context, FitnessGoal userGoal) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return _ThirtyDayCalendarSheet(
+          userGoal: userGoal,
+          onDayTapped: (day, isCurrent, isCompleted) {
+            _showDayDetailSheet(context, day, isCurrent, isCompleted);
+          },
+        );
+      },
     );
   }
 
@@ -267,27 +280,15 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
     );
   }
 
-  void _onActivitySelected(Activity activity, double userWeightKg) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _SamsungHealthWorkoutSheet(
-        activity: activity,
-        userWeightKg: userWeightKg,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final profile = ref.watch(userProfileProvider).value;
     final userWeight = profile?.weightKg ?? 70.0;
     final userGoal = profile?.goal ?? FitnessGoal.maintenance;
     final recommendedFocus = _targetFocusForGoal(userGoal);
+    final programState = ref.watch(workoutProgramProvider);
 
     // Split activities into recommended and others
     final recommendedActivities = _allActivities
@@ -298,206 +299,664 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
         .where((a) => a.targetFocus != recommendedFocus)
         .toList(growable: false);
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Log Exercise'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(
-                icon: Icon(Icons.fitness_center),
-                text: 'Activity Library',
-              ),
-              Tab(
-                icon: Icon(Icons.calendar_month),
-                text: '30-Day Program',
-              ),
-            ],
-          ),
-        ),
-        body: TabBarView(
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Log Exercise'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await _loadActivities();
+        },
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           children: [
-            // Tab 1: Activity Library
-            Column(
+            // ─── 1. ACTIVE 30-DAY PROGRAM BANNER CARD ───
+            _ActiveProgramBanner(
+              programState: programState,
+              userGoal: userGoal,
+              onOpenCalendar: () => _open30DayCalendarSheet(context, userGoal),
+              onLogRoutine: () async {
+                await ref
+                    .read(workoutProgramProvider.notifier)
+                    .logAndCompleteRoutine();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Logged and completed today\'s workout!'),
+                    ),
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 24),
+
+            // ─── 2. BROWSE ACTIVITY LIBRARY SECTION ───
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Category Filter Chips
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Row(
+                Text(
+                  'Browse Activity Library',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '${_allActivities.length} exercises',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Category Filter Chips
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _CategoryFilterChip(
+                    label: 'All',
+                    isSelected: _selectedCategory == 'all',
+                    onSelected: () {
+                      setState(() => _selectedCategory = 'all');
+                      _loadActivities();
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryFilterChip(
+                    label: '🏋️ Gym',
+                    isSelected: _selectedCategory == 'gym',
+                    onSelected: () {
+                      setState(() => _selectedCategory = 'gym');
+                      _loadActivities();
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryFilterChip(
+                    label: '🤸 Calisthenics',
+                    isSelected: _selectedCategory == 'calisthenics',
+                    onSelected: () {
+                      setState(() => _selectedCategory = 'calisthenics');
+                      _loadActivities();
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryFilterChip(
+                    label: '🏃 Cardio',
+                    isSelected: _selectedCategory == 'cardio',
+                    onSelected: () {
+                      setState(() => _selectedCategory = 'cardio');
+                      _loadActivities();
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryFilterChip(
+                    label: '🏸 Sports',
+                    isSelected: _selectedCategory == 'sports',
+                    onSelected: () {
+                      setState(() => _selectedCategory = 'sports');
+                      _loadActivities();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Search input
+            TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search workouts (Walking, Badminton, Gym)...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          _loadActivities();
+                        },
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+              ),
+              onChanged: (_) => _loadActivities(),
+            ),
+            const SizedBox(height: 12),
+
+            // Activity List
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24.0),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_allActivities.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
                     children: [
-                      _CategoryFilterChip(
-                        label: 'All',
-                        isSelected: _selectedCategory == 'all',
-                        onSelected: () {
-                          setState(() => _selectedCategory = 'all');
-                          _loadActivities();
-                        },
+                      Icon(
+                        Icons.search_off,
+                        size: 48,
+                        color: theme.colorScheme.outline,
                       ),
-                      const SizedBox(width: 8),
-                      _CategoryFilterChip(
-                        label: '🏋️ Gym',
-                        isSelected: _selectedCategory == 'gym',
-                        onSelected: () {
-                          setState(() => _selectedCategory = 'gym');
-                          _loadActivities();
-                        },
+                      const SizedBox(height: 8),
+                      Text(
+                        'No activities found',
+                        style: theme.textTheme.titleMedium,
                       ),
-                      const SizedBox(width: 8),
-                      _CategoryFilterChip(
-                        label: '🤸 Calisthenics',
-                        isSelected: _selectedCategory == 'calisthenics',
-                        onSelected: () {
-                          setState(() => _selectedCategory = 'calisthenics');
-                          _loadActivities();
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _CategoryFilterChip(
-                        label: '🏃 Cardio',
-                        isSelected: _selectedCategory == 'cardio',
-                        onSelected: () {
-                          setState(() => _selectedCategory = 'cardio');
-                          _loadActivities();
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _CategoryFilterChip(
-                        label: '🏸 Sports',
-                        isSelected: _selectedCategory == 'sports',
-                        onSelected: () {
-                          setState(() => _selectedCategory = 'sports');
-                          _loadActivities();
-                        },
+                      const SizedBox(height: 4),
+                      Text(
+                        'Try adjusting your search or select another category.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
-
-                // Search input
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search workouts (Walking, Badminton, Gym)...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchController.clear();
-                                _loadActivities();
-                              },
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+              )
+            else ...[
+              if (_selectedCategory == 'all' &&
+                  _searchController.text.trim().isEmpty &&
+                  recommendedActivities.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Icon(
+                      Icons.stars,
+                      color: Colors.amber.shade700,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Recommended For You (${userGoal.label.split('(').first.trim()})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    onChanged: (_) => _loadActivities(),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...recommendedActivities.map(
+                  (act) => _ActivityTile(
+                    activity: act,
+                    userWeightKg: userWeight,
+                    isRecommended: true,
+                    onTap: () => _onActivitySelected(act, userWeight),
                   ),
                 ),
+                const SizedBox(height: 16),
+                Text(
+                  'All Exercises',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...otherActivities.map(
+                  (act) => _ActivityTile(
+                    activity: act,
+                    userWeightKg: userWeight,
+                    isRecommended: false,
+                    onTap: () => _onActivitySelected(act, userWeight),
+                  ),
+                ),
+              ] else ...[
+                ..._allActivities.map(
+                  (act) => _ActivityTile(
+                    activity: act,
+                    userWeightKg: userWeight,
+                    isRecommended: false,
+                    onTap: () => _onActivitySelected(act, userWeight),
+                  ),
+                ),
+              ],
+            ],
+            const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-                // Content
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _allActivities.isEmpty
-                          ? Center(
-                              child: Text(
-                                'No activities found',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                            )
-                          : ListView(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              children: [
-                                if (_selectedCategory == 'all' &&
-                                    _searchController.text.trim().isEmpty &&
-                                    recommendedActivities.isNotEmpty) ...[
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.stars,
-                                        color: Colors.amber.shade700,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          'Recommended For You (${userGoal.label.split('(').first.trim()})',
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  ...recommendedActivities.map(
-                                    (act) => _ActivityTile(
-                                      activity: act,
-                                      userWeightKg: userWeight,
-                                      isRecommended: true,
-                                      onTap: () => _onActivitySelected(
-                                          act, userWeight),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'All Activities',
-                                    style:
-                                        theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  ...otherActivities.map(
-                                    (act) => _ActivityTile(
-                                      activity: act,
-                                      userWeightKg: userWeight,
-                                      isRecommended: false,
-                                      onTap: () => _onActivitySelected(
-                                          act, userWeight),
-                                    ),
-                                  ),
-                                ] else ...[
-                                  ..._allActivities.map(
-                                    (act) => _ActivityTile(
-                                      activity: act,
-                                      userWeightKg: userWeight,
-                                      isRecommended: false,
-                                      onTap: () => _onActivitySelected(
-                                          act, userWeight),
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 24),
-                              ],
-                            ),
+// ─────────────────────────────────────────────────
+// Active 30-Day Program Banner Card
+// ─────────────────────────────────────────────────
+
+class _ActiveProgramBanner extends StatelessWidget {
+  final WorkoutProgramState programState;
+  final FitnessGoal userGoal;
+  final VoidCallback onOpenCalendar;
+  final VoidCallback onLogRoutine;
+
+  const _ActiveProgramBanner({
+    required this.programState,
+    required this.userGoal,
+    required this.onOpenCalendar,
+    required this.onLogRoutine,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    final routine = programState.todayRoutine;
+    final isCompleted = programState.isCurrentDayCompleted;
+
+    String programTitle;
+    switch (userGoal) {
+      case FitnessGoal.weightGain:
+        programTitle = '30-Day Muscle Hypertrophy';
+        break;
+      case FitnessGoal.weightLoss:
+        programTitle = '30-Day Aerobic Engine & VO2 Max';
+        break;
+      case FitnessGoal.maintenance:
+        programTitle = '30-Day Functional Bodyweight & Sports';
+        break;
+    }
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isCompleted
+              ? Colors.teal.shade300
+              : colorScheme.primary.withAlpha(80),
+          width: 1.5,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top tag and View Calendar button
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'ACTIVE 30-DAY PROGRAM',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                  icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                  label: const Text(
+                    'View 30-Day Calendar',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onPressed: onOpenCalendar,
                 ),
               ],
             ),
+            const SizedBox(height: 8),
 
-            // Tab 2: 30-Day Program
-            _ThirtyDayProgramView(
-              userGoal: userGoal,
-              onResetProgram: () => _confirmResetProgram(context),
-              onDayTapped: (day, isCurrent, isCompleted) =>
-                  _showDayDetailSheet(context, day, isCurrent, isCompleted),
+            Text(
+              programTitle,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
+            const SizedBox(height: 4),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Day ${programState.currentDay} of 30',
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                Flexible(
+                  child: Text(
+                    '${(programState.completionPercentage * 100).toStringAsFixed(0)}% Completed (${programState.completedDays.length}/30)',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: programState.completionPercentage,
+                minHeight: 6,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (routine != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest.withAlpha(80),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: isCompleted
+                          ? Colors.teal.shade100
+                          : colorScheme.primaryContainer,
+                      child: Icon(
+                        isCompleted ? Icons.check : Icons.play_arrow,
+                        color: isCompleted
+                            ? Colors.teal.shade800
+                            : colorScheme.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Day ${routine.dayNumber} • ${routine.title}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            routine.isRestDay
+                                ? 'Active recovery day'
+                                : '${routine.exercises.length} exercises • ~${routine.estimatedTotalCalories.toStringAsFixed(0)} kcal',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: isCompleted ? null : onLogRoutine,
+                      child: Text(
+                        isCompleted ? 'Done' : 'Start',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Activity List Tile (Single Line Title & Mode in Subtitle)
+// ─────────────────────────────────────────────────
+
+class _ActivityTile extends StatelessWidget {
+  final Activity activity;
+  final double userWeightKg;
+  final bool isRecommended;
+  final VoidCallback onTap;
+
+  const _ActivityTile({
+    required this.activity,
+    required this.userWeightKg,
+    required this.isRecommended,
+    required this.onTap,
+  });
+
+  String _formatCategory(String cat) {
+    if (cat.isEmpty) return cat;
+    return cat[0].toUpperCase() + cat.substring(1).toLowerCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final detectedMode = activity.defaultMode != null
+        ? ExerciseMode.fromKey(activity.defaultMode)
+        : WorkoutCalculator.detectMode(
+            name: activity.name,
+            category: activity.category,
+          );
+
+    final estBurn30Min = BiometricCalculator.calculateActivityBurn(
+      metValue: activity.metValue,
+      weightKg: userWeightKg,
+      durationMinutes: 30,
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: isRecommended ? 1.5 : 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: isRecommended
+            ? BorderSide(color: colorScheme.primary.withAlpha(120), width: 1.5)
+            : BorderSide(color: colorScheme.outlineVariant.withAlpha(40)),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        leading: CircleAvatar(
+          backgroundColor: isRecommended
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerHighest,
+          child: Icon(
+            _iconForCategory(activity.category),
+            color: isRecommended
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurfaceVariant,
+            size: 20,
+          ),
+        ),
+        // Title on a SINGLE clean line without wide badge overcrowding
+        title: Text(
+          activity.name,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        // Mode label placed cleanly into subtitle
+        subtitle: Text(
+          '${_formatCategory(activity.category)} • ${detectedMode.label} • ~${estBurn30Min.toStringAsFixed(0)} kcal / 30m',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: 11,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// 30-Day Calendar Sheet Modal
+// ─────────────────────────────────────────────────
+
+class _ThirtyDayCalendarSheet extends ConsumerWidget {
+  final FitnessGoal userGoal;
+  final void Function(WorkoutProgramDay day, bool isCurrent, bool isCompleted)
+      onDayTapped;
+
+  const _ThirtyDayCalendarSheet({
+    required this.userGoal,
+    required this.onDayTapped,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final programState = ref.watch(workoutProgramProvider);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '30-Day Program Schedule',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          Text(
+            'Tap any day to preview prescribed exercises or set as active day.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView.builder(
+              itemCount: programState.programDays.length,
+              itemBuilder: (context, index) {
+                final d = programState.programDays[index];
+                final dayCompleted =
+                    programState.completedDays.contains(d.dayNumber);
+                final isCurrent = d.dayNumber == programState.currentDay;
+
+                return Card(
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  elevation: isCurrent ? 1.5 : 0.5,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: isCurrent
+                        ? BorderSide(color: colorScheme.primary, width: 1.5)
+                        : BorderSide.none,
+                  ),
+                  child: ListTile(
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onDayTapped(d, isCurrent, dayCompleted);
+                    },
+                    leading: CircleAvatar(
+                      backgroundColor: dayCompleted
+                          ? Colors.teal.shade100
+                          : (isCurrent
+                              ? colorScheme.primaryContainer
+                              : colorScheme.surfaceContainerHighest),
+                      child: dayCompleted
+                          ? Icon(Icons.check,
+                              color: Colors.teal.shade800, size: 20)
+                          : Text(
+                              '${d.dayNumber}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: isCurrent
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                    ),
+                    title: Text(
+                      d.title,
+                      style: TextStyle(
+                        fontWeight:
+                            isCurrent ? FontWeight.bold : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      d.isRestDay
+                          ? 'Rest Day'
+                          : '${d.exercises.length} exercises • ~${d.estimatedTotalCalories.toStringAsFixed(0)} kcal',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: isCurrent
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary.withAlpha(30),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'ACTIVE',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          )
+                        : const Icon(Icons.arrow_forward_ios, size: 12),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -520,515 +979,6 @@ class _CategoryFilterChip extends StatelessWidget {
       label: Text(label),
       selected: isSelected,
       onSelected: (_) => onSelected(),
-    );
-  }
-}
-
-class _ThirtyDayProgramView extends ConsumerWidget {
-  final FitnessGoal userGoal;
-  final VoidCallback onResetProgram;
-  final void Function(WorkoutProgramDay day, bool isCurrent, bool isCompleted)
-      onDayTapped;
-
-  const _ThirtyDayProgramView({
-    required this.userGoal,
-    required this.onResetProgram,
-    required this.onDayTapped,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final programState = ref.watch(workoutProgramProvider);
-
-    if (programState.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (programState.error != null) {
-      return Center(child: Text('Error: ${programState.error}'));
-    }
-
-    final routine = programState.todayRoutine;
-    final isCompleted = programState.isCurrentDayCompleted;
-
-    String goalTitle;
-    switch (userGoal) {
-      case FitnessGoal.weightGain:
-        goalTitle = '30-Day Muscle Hypertrophy Program';
-        break;
-      case FitnessGoal.weightLoss:
-        goalTitle = '30-Day Aerobic Engine & VO2 Max Program';
-        break;
-      case FitnessGoal.maintenance:
-        goalTitle = '30-Day Functional Bodyweight & Sports Program';
-        break;
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // 1. Program Header Card
-        Card(
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          color: colorScheme.surfaceContainerLow,
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        goalTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.refresh),
-                      tooltip: 'Reset Program',
-                      onPressed: onResetProgram,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Day ${programState.currentDay} of 30',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      '${(programState.completionPercentage * 100).toStringAsFixed(0)}% Completed (${programState.completedDays.length}/30)',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: programState.completionPercentage,
-                    minHeight: 8,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 2. Today's Routine Highlight Card
-        if (routine != null) ...[
-          Row(
-            children: [
-              Icon(Icons.today, size: 18, color: colorScheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                "Today's Prescribed Routine",
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: isCompleted
-                    ? Colors.teal.shade300
-                    : colorScheme.primary.withAlpha(120),
-                width: 1.5,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'DAY ${routine.dayNumber}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isCompleted
-                              ? Colors.teal.shade100
-                              : colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          isCompleted
-                              ? 'COMPLETED ✓'
-                              : routine.focus.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isCompleted
-                                ? Colors.teal.shade900
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    routine.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    routine.tips,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                  const Divider(height: 20),
-                  if (routine.isRestDay)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0),
-                      child: Row(
-                        children: [
-                          Icon(Icons.spa_outlined,
-                              color: Colors.teal.shade600),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              'Active recovery day. Light walking or mobility stretching recommended.',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    ...routine.exercises.map((ex) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4.0),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _iconForCategory(ex.category),
-                              size: 16,
-                              color: colorScheme.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                ex.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              ex.summaryLabel,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.local_fire_department,
-                          size: 16,
-                          color: Colors.orange.shade700,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '~${routine.estimatedTotalCalories.toStringAsFixed(0)} kcal',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.orange.shade900,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Icon(
-                          Icons.timer_outlined,
-                          size: 16,
-                          color: colorScheme.primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '~${routine.estimatedDurationMinutes.toStringAsFixed(0)} mins',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: isCompleted
-                        ? OutlinedButton.icon(
-                            icon: const Icon(Icons.check, size: 18),
-                            label: const Text('Routine Completed Today'),
-                            onPressed: () {
-                              ref
-                                  .read(workoutProgramProvider.notifier)
-                                  .uncompleteDay(routine.dayNumber);
-                            },
-                          )
-                        : FilledButton.icon(
-                            icon: const Icon(Icons.play_arrow, size: 18),
-                            label: Text(
-                              routine.isRestDay
-                                  ? 'Mark Rest Day Complete'
-                                  : 'Log & Complete Routine (${routine.exercises.length} Exercises)',
-                            ),
-                            onPressed: () async {
-                              await ref
-                                  .read(workoutProgramProvider.notifier)
-                                  .logAndCompleteRoutine();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Logged Day ${routine.dayNumber} workout into daily logs!',
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 24),
-
-        // 3. 30-Day Schedule Timeline
-        Text(
-          '30-Day Program Schedule',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Tap any day to preview exercises or set as active day.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-
-        ...programState.programDays.map((d) {
-          final dayCompleted = programState.completedDays.contains(d.dayNumber);
-          final isCurrent = d.dayNumber == programState.currentDay;
-
-          return Card(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            elevation: isCurrent ? 1.5 : 0.5,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: isCurrent
-                  ? BorderSide(color: colorScheme.primary, width: 1.5)
-                  : BorderSide.none,
-            ),
-            child: ListTile(
-              onTap: () => onDayTapped(d, isCurrent, dayCompleted),
-              leading: CircleAvatar(
-                backgroundColor: dayCompleted
-                    ? Colors.teal.shade100
-                    : (isCurrent
-                        ? colorScheme.primaryContainer
-                        : colorScheme.surfaceContainerHighest),
-                child: dayCompleted
-                    ? Icon(Icons.check, color: Colors.teal.shade800, size: 20)
-                    : Text(
-                        '${d.dayNumber}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: isCurrent
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-              ),
-              title: Text(
-                d.title,
-                style: TextStyle(
-                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                d.isRestDay
-                    ? 'Rest Day'
-                    : '${d.exercises.length} exercises • ~${d.estimatedTotalCalories.toStringAsFixed(0)} kcal',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              trailing: isCurrent
-                  ? Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withAlpha(30),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'ACTIVE',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    )
-                  : const Icon(Icons.arrow_forward_ios, size: 12),
-            ),
-          );
-        }),
-        const SizedBox(height: 32),
-      ],
-    );
-  }
-}
-
-class _ActivityTile extends StatelessWidget {
-  final Activity activity;
-  final double userWeightKg;
-  final bool isRecommended;
-  final VoidCallback onTap;
-
-  const _ActivityTile({
-    required this.activity,
-    required this.userWeightKg,
-    required this.isRecommended,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final detectedMode = activity.defaultMode != null
-        ? ExerciseMode.fromKey(activity.defaultMode)
-        : WorkoutCalculator.detectMode(
-            name: activity.name,
-            category: activity.category,
-          );
-
-    // Estimated calories burned for standard 30 min session
-    final estBurn30Min = BiometricCalculator.calculateActivityBurn(
-      metValue: activity.metValue,
-      weightKg: userWeightKg,
-      durationMinutes: 30,
-    );
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      elevation: isRecommended ? 2 : 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: isRecommended
-            ? BorderSide(color: colorScheme.primary.withAlpha(120), width: 1.5)
-            : BorderSide.none,
-      ),
-      child: ListTile(
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: isRecommended
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
-          child: Icon(
-            _iconForCategory(activity.category),
-            color: isRecommended
-                ? colorScheme.onPrimaryContainer
-                : colorScheme.onSurfaceVariant,
-            size: 20,
-          ),
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                activity.name,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                detectedMode.label,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Text(
-          '${activity.category} • MET ${activity.metValue} • ~${estBurn30Min.toStringAsFixed(0)} kcal / 30m',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-      ),
     );
   }
 }
@@ -1058,7 +1008,7 @@ IconData _iconForCategory(String category) {
 }
 
 // ─────────────────────────────────────────────────
-// Samsung Health / Mi Fitness Workout Bottom Sheet
+// Samsung Health / Mi Fitness Locked Workout Bottom Sheet
 // ─────────────────────────────────────────────────
 
 class _SamsungHealthWorkoutSheet extends ConsumerStatefulWidget {
@@ -1078,6 +1028,7 @@ class _SamsungHealthWorkoutSheet extends ConsumerStatefulWidget {
 class _SamsungHealthWorkoutSheetState
     extends ConsumerState<_SamsungHealthWorkoutSheet> {
   late ExerciseMode _mode;
+  bool _isEditingMode = false;
 
   // Mode 1: Distance
   double _distanceKm = 3.0;
@@ -1098,6 +1049,7 @@ class _SamsungHealthWorkoutSheetState
   @override
   void initState() {
     super.initState();
+    // Strictly lock mode to exercise's default_mode or algorithmic detection
     _mode = widget.activity.defaultMode != null
         ? ExerciseMode.fromKey(widget.activity.defaultMode)
         : WorkoutCalculator.detectMode(
@@ -1116,7 +1068,7 @@ class _SamsungHealthWorkoutSheetState
     final colorScheme = theme.colorScheme;
     final activity = widget.activity;
 
-    // Compute live metrics based on selected mode
+    // Compute live metrics based on strictly assigned mode
     double totalCaloriesBurned = 0.0;
     double workoutDurationMinutes = 0.0;
 
@@ -1188,9 +1140,8 @@ class _SamsungHealthWorkoutSheetState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header: Name and Category
+          // Header: Name, Category Chip, and subtle Edit button
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
@@ -1201,40 +1152,73 @@ class _SamsungHealthWorkoutSheetState
                 ),
               ),
               Chip(
-                avatar: const Icon(Icons.fitness_center, size: 14),
+                visualDensity: VisualDensity.compact,
+                avatar: Icon(_iconForCategory(activity.category), size: 14),
                 label: Text(activity.category),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(
+                  _isEditingMode ? Icons.check : Icons.edit_outlined,
+                  size: 18,
+                ),
+                tooltip: _isEditingMode ? 'Done Editing' : 'Customize Mode',
+                onPressed: () {
+                  setState(() => _isEditingMode = !_isEditingMode);
+                },
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // ─── MODE SELECTOR (Samsung Health / Mi Fitness Style) ───
-          SegmentedButton<ExerciseMode>(
-            segments: const [
-              ButtonSegment(
-                value: ExerciseMode.distance,
-                label: Text('Distance'),
-                icon: Icon(Icons.route_outlined, size: 16),
+          // ─── OPTIONAL MODE SWITCHER: Visible ONLY when user explicitly taps Edit ───
+          if (_isEditingMode) ...[
+            Container(
+              padding: const EdgeInsets.all(8),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withAlpha(80),
+                borderRadius: BorderRadius.circular(12),
               ),
-              ButtonSegment(
-                value: ExerciseMode.strength,
-                label: Text('Strength'),
-                icon: Icon(Icons.fitness_center_outlined, size: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Override Tracking Mode:',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.outline,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SegmentedButton<ExerciseMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ExerciseMode.distance,
+                        label: Text('Distance'),
+                        icon: Icon(Icons.route_outlined, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: ExerciseMode.strength,
+                        label: Text('Strength'),
+                        icon: Icon(Icons.fitness_center_outlined, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: ExerciseMode.rounds,
+                        label: Text('Rounds'),
+                        icon: Icon(Icons.timer_outlined, size: 16),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (selected) {
+                      setState(() => _mode = selected.first);
+                    },
+                  ),
+                ],
               ),
-              ButtonSegment(
-                value: ExerciseMode.rounds,
-                label: Text('Rounds'),
-                icon: Icon(Icons.timer_outlined, size: 16),
-              ),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (selected) {
-              setState(() => _mode = selected.first);
-            },
-          ),
-          const SizedBox(height: 16),
+            ),
+          ],
 
-          // ─── LIVE BURN PREVIEW BANNER ───
+          // ─── LIVE BURN PREVIEW BANNER (Samsung Health AMOLED Style) ───
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1321,7 +1305,7 @@ class _SamsungHealthWorkoutSheetState
           ),
           const SizedBox(height: 16),
 
-          // ─── DYNAMIC FORM RENDERING BY MODE ───
+          // ─── STRICT FORM RENDERING BY LOCKED MODE ───
           if (_mode == ExerciseMode.distance)
             _buildDistanceForm(theme, colorScheme, activity)
           else if (_mode == ExerciseMode.strength)
@@ -1485,11 +1469,24 @@ class _SamsungHealthWorkoutSheetState
           value: _distanceDurationMinutes.toDouble(),
           min: 5,
           max: 180,
-          divisions: 35,
+          divisions: 175,
           label: '$_distanceDurationMinutes mins',
           onChanged: (val) {
             setState(() => _distanceDurationMinutes = val.round());
           },
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [15, 28, 30, 45, 60].map((mins) {
+            final isSelected = _distanceDurationMinutes == mins;
+            return ChoiceChip(
+              label: Text('$mins mins'),
+              selected: isSelected,
+              onSelected: (sel) {
+                if (sel) setState(() => _distanceDurationMinutes = mins);
+              },
+            );
+          }).toList(),
         ),
       ],
     );
@@ -1617,7 +1614,6 @@ class _SamsungHealthWorkoutSheetState
   // ─── MODE 3 BUILDER: ROUNDS ───
   Widget _buildRoundsForm(ThemeData theme, ColorScheme colorScheme) {
     if (_isJumpRope) {
-      // Jump Rope Skips Mode
       final estMinutes =
           WorkoutCalculator.calculateJumpRopeDurationMinutes(_skipsCount);
 
@@ -1667,7 +1663,6 @@ class _SamsungHealthWorkoutSheetState
       );
     }
 
-    // Sports / Rounds Mode
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

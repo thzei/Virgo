@@ -349,12 +349,12 @@ void main() {
 
       expect(find.text('Analytics & History'), findsOneWidget);
       expect(find.text('7-Day Calorie Balance'), findsOneWidget);
-      expect(find.text('Macro Adherence (7-Day)'), findsOneWidget);
-      expect(find.text('Balanced Plate Split'), findsOneWidget);
-      expect(find.text('Weight & BMI Tracking'), findsOneWidget);
+      expect(find.text('Macro Balance'), findsOneWidget);
+      expect(find.text('Balanced Plate'), findsOneWidget);
+      expect(find.text('Weight & BMI'), findsOneWidget);
       expect(find.text('Log Weight'), findsOneWidget);
 
-      // Tap on Log Weight FAB and verify dialog opens
+      // Tap on Log Weight button in card header and verify dialog opens
       await tester.tap(find.text('Log Weight'));
       await tester.pumpAndSettle();
       expect(find.text('Log Weight'), findsAtLeastNWidgets(1));
