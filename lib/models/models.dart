@@ -5,3 +5,4 @@ export 'food_item.dart';
 export 'meal_slot.dart';
 export 'user_profile.dart';
 export 'weight_log.dart';
+export 'workout_program.dart';

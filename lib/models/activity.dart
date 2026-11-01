@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 class Activity {
   final int? id;
   final String name;
-  final String category;
+  final String category; // 'gym', 'calisthenics', 'cardio', 'sports'
   final double metValue;
   final String? targetFocus; // 'muscle', 'stamina', 'balanced'
+  final String? defaultMode; // 'strength', 'distance', 'rounds'
 
   const Activity({
     this.id,
@@ -14,6 +15,7 @@ class Activity {
     required this.category,
     required this.metValue,
     this.targetFocus,
+    this.defaultMode,
   });
 
   Activity copyWith({
@@ -22,6 +24,7 @@ class Activity {
     String? category,
     double? metValue,
     String? targetFocus,
+    String? defaultMode,
   }) {
     return Activity(
       id: id ?? this.id,
@@ -29,6 +32,7 @@ class Activity {
       category: category ?? this.category,
       metValue: metValue ?? this.metValue,
       targetFocus: targetFocus ?? this.targetFocus,
+      defaultMode: defaultMode ?? this.defaultMode,
     );
   }
 
@@ -39,6 +43,7 @@ class Activity {
       'category': category,
       'met_value': metValue,
       'target_focus': targetFocus,
+      if (defaultMode != null) 'default_mode': defaultMode,
     };
   }
 
@@ -49,6 +54,7 @@ class Activity {
       category: map['category'] as String? ?? '',
       metValue: (map['met_value'] as num?)?.toDouble() ?? 0.0,
       targetFocus: map['target_focus'] as String?,
+      defaultMode: map['default_mode'] as String?,
     );
   }
 
@@ -61,7 +67,8 @@ class Activity {
           name == other.name &&
           category == other.category &&
           metValue == other.metValue &&
-          targetFocus == other.targetFocus;
+          targetFocus == other.targetFocus &&
+          defaultMode == other.defaultMode;
 
   @override
   int get hashCode =>
@@ -69,10 +76,11 @@ class Activity {
       name.hashCode ^
       category.hashCode ^
       metValue.hashCode ^
-      targetFocus.hashCode;
+      targetFocus.hashCode ^
+      defaultMode.hashCode;
 
   @override
   String toString() {
-    return 'Activity(id: $id, name: $name, category: $category, metValue: $metValue, targetFocus: $targetFocus)';
+    return 'Activity(id: $id, name: $name, category: $category, metValue: $metValue, targetFocus: $targetFocus, defaultMode: $defaultMode)';
   }
 }

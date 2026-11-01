@@ -107,7 +107,7 @@ class DailySummary {
 
 class DatabaseHelper {
   static const String _dbName = 'virgo_tracker.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal();
@@ -152,7 +152,11 @@ class DatabaseHelper {
       }
 
       if (copied) {
-        final db = await openDatabase(path, version: _dbVersion);
+        final db = await openDatabase(
+          path,
+          version: _dbVersion,
+          onUpgrade: _onUpgrade,
+        );
         await _ensureTablesAndIndexes(db);
         return db;
       }
@@ -162,9 +166,14 @@ class DatabaseHelper {
       path,
       version: _dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     await _ensureTablesAndIndexes(db);
     return db;
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    await _ensureTablesAndIndexes(db);
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -188,7 +197,8 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         category TEXT NOT NULL,
         met_value REAL NOT NULL,
-        target_focus TEXT
+        target_focus TEXT,
+        default_mode TEXT
       )
     ''');
 
@@ -247,7 +257,8 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         category TEXT NOT NULL,
         met_value REAL NOT NULL,
-        target_focus TEXT
+        target_focus TEXT,
+        default_mode TEXT
       )
     ''');
 
@@ -304,13 +315,26 @@ class DatabaseHelper {
       }
     }
 
+    // Dynamic column migration for activities to support Phase 6
+    final actColumnsResult = await db.rawQuery('PRAGMA table_info(activities)');
+    final existingActColumns =
+        actColumnsResult.map((r) => r['name'] as String).toSet();
+    if (!existingActColumns.contains('default_mode')) {
+      await db.execute(
+        'ALTER TABLE activities ADD COLUMN default_mode TEXT',
+      );
+    }
+
     await _createIndexes(db);
 
-    // If foods table is empty, seed defaults
+    // If foods table has less than 40 items or activities has less than 27 items, re-seed defaults
     final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM foods'),
+      await db.rawQuery('SELECT COUNT(*) FROM foods WHERE is_custom = 0'),
     );
-    if (count == null || count == 0) {
+    final actCount = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM activities'),
+    );
+    if (count == null || count < 40 || actCount == null || actCount < 27) {
       await seedInitialData(db);
     }
   }
@@ -330,11 +354,13 @@ class DatabaseHelper {
     );
   }
 
-  /// Seeds default Malaysian Food Composition Database (MyFCD) subset and common activities.
+  /// Seeds authentic Malaysian Food Composition Database (MyFCD) dataset (40 items across 5 meal slots)
+  /// and specific exercise movements across Gym, Calisthenics, Cardio, and Sports.
   Future<void> seedInitialData(Database db) async {
     final batch = db.batch();
 
     final defaultFoods = <Map<String, dynamic>>[
+      // --- BREAKFAST SLOTS ---
       {
         'name': 'Nasi Lemak with Sambal & Egg',
         'portion_size': '1 plate (230g)',
@@ -356,15 +382,231 @@ class DatabaseHelper {
         'dietary_tags': 'halal,vegetarian',
       },
       {
+        'name': 'Tosai / Thosai with Coconut Chutney',
+        'portion_size': '1 piece (100g)',
+        'calories': 165.0,
+        'protein': 4.0,
+        'carbs': 29.0,
+        'fat': 3.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Idli with Sambar (2 pieces)',
+        'portion_size': '2 pieces (120g)',
+        'calories': 130.0,
+        'protein': 5.0,
+        'carbs': 26.0,
+        'fat': 0.8,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Chee Cheong Fun (Sweet Sauce & Sesame)',
+        'portion_size': '1 plate (180g)',
+        'calories': 235.0,
+        'protein': 3.5,
+        'carbs': 48.0,
+        'fat': 3.2,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Half-Boiled Eggs (2 eggs)',
+        'portion_size': '2 eggs (100g)',
+        'calories': 143.0,
+        'protein': 12.6,
+        'carbs': 0.8,
+        'fat': 9.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Hainan Kaya Butter Toast',
+        'portion_size': '2 slices (80g)',
+        'calories': 240.0,
+        'protein': 4.2,
+        'carbs': 32.0,
+        'fat': 10.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian',
+      },
+      {
+        'name': 'Teh Tarik Kurang Manis',
+        'portion_size': '1 cup (200ml)',
+        'calories': 110.0,
+        'protein': 2.8,
+        'carbs': 17.0,
+        'fat': 3.2,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian',
+      },
+
+      // --- LUNCH SLOTS ---
+      {
         'name': 'Chicken Rice',
         'portion_size': '1 plate (300g)',
-        'calories': 600.0,
-        'protein': 25.0,
-        'carbs': 70.0,
+        'calories': 580.0,
+        'protein': 28.0,
+        'carbs': 68.0,
         'fat': 22.0,
         'is_custom': 0,
         'dietary_tags': 'halal',
       },
+      {
+        'name': 'Nasi Kandar (Rice, Chicken & Mixed Curry)',
+        'portion_size': '1 plate (400g)',
+        'calories': 680.0,
+        'protein': 34.0,
+        'carbs': 75.0,
+        'fat': 28.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal',
+      },
+      {
+        'name': 'Nasi Kerabu with Ayam Percik',
+        'portion_size': '1 plate (350g)',
+        'calories': 520.0,
+        'protein': 31.0,
+        'carbs': 62.0,
+        'fat': 16.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Mee Rebus Johor',
+        'portion_size': '1 bowl (350g)',
+        'calories': 460.0,
+        'protein': 18.0,
+        'carbs': 65.0,
+        'fat': 14.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal',
+      },
+      {
+        'name': 'Asam Laksa Penang',
+        'portion_size': '1 bowl (380g)',
+        'calories': 420.0,
+        'protein': 19.5,
+        'carbs': 64.0,
+        'fat': 10.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Yong Tau Foo Soup (Clear Broth, 6 pcs)',
+        'portion_size': '1 bowl (300g)',
+        'calories': 250.0,
+        'protein': 22.0,
+        'carbs': 18.0,
+        'fat': 10.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Soto Ayam with Begedil & Sambal Kicap',
+        'portion_size': '1 bowl (320g)',
+        'calories': 360.0,
+        'protein': 24.0,
+        'carbs': 42.0,
+        'fat': 11.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Balanced Plate Split (Rice, Steamed Fish, Ulam)',
+        'portion_size': '1 plate (350g)',
+        'calories': 430.0,
+        'protein': 35.0,
+        'carbs': 46.0,
+        'fat': 11.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+
+      // --- AFTERNOON SNACK SLOTS ---
+      {
+        'name': 'Pisang Goreng',
+        'portion_size': '3 pieces (100g)',
+        'calories': 198.0,
+        'protein': 1.8,
+        'carbs': 34.0,
+        'fat': 6.2,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Karipap Kentang (Curry Puff)',
+        'portion_size': '1 piece (60g)',
+        'calories': 190.0,
+        'protein': 3.0,
+        'carbs': 22.0,
+        'fat': 10.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian',
+      },
+      {
+        'name': 'Cucur Badak',
+        'portion_size': '2 pieces (80g)',
+        'calories': 170.0,
+        'protein': 2.5,
+        'carbs': 26.0,
+        'fat': 6.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Kuih Seri Muka',
+        'portion_size': '1 piece (60g)',
+        'calories': 145.0,
+        'protein': 2.5,
+        'carbs': 24.0,
+        'fat': 4.2,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian',
+      },
+      {
+        'name': 'Kuih Lapis',
+        'portion_size': '1 piece (60g)',
+        'calories': 130.0,
+        'protein': 1.5,
+        'carbs': 28.0,
+        'fat': 1.2,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Vadai (Masala / Ulundu)',
+        'portion_size': '1 piece (50g)',
+        'calories': 150.0,
+        'protein': 4.5,
+        'carbs': 16.0,
+        'fat': 7.8,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Popiah Basah (Fresh Spring Roll)',
+        'portion_size': '1 roll (100g)',
+        'calories': 140.0,
+        'protein': 4.2,
+        'carbs': 21.0,
+        'fat': 4.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Kopi O Kosong',
+        'portion_size': '1 cup (200ml)',
+        'calories': 5.0,
+        'protein': 0.3,
+        'carbs': 0.8,
+        'fat': 0.1,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+
+      // --- DINNER SLOTS ---
       {
         'name': 'Mee Goreng Mamak',
         'portion_size': '1 plate (230g)',
@@ -376,38 +618,8 @@ class DatabaseHelper {
         'dietary_tags': 'halal',
       },
       {
-        'name': 'Teh Tarik (1 cup)',
-        'portion_size': '1 cup (200ml)',
-        'calories': 140.0,
-        'protein': 3.0,
-        'carbs': 22.0,
-        'fat': 4.0,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian',
-      },
-      {
-        'name': 'Tofu Sambal',
-        'portion_size': '1 serving (150g)',
-        'calories': 180.0,
-        'protein': 12.0,
-        'carbs': 10.0,
-        'fat': 10.0,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian,lactose_free',
-      },
-      {
-        'name': 'Kopi O Kurang Manis',
-        'portion_size': '1 cawan (200ml)',
-        'calories': 45.0,
-        'protein': 0.4,
-        'carbs': 11.0,
-        'fat': 0.1,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian,lactose_free',
-      },
-      {
-        'name': 'Char Kway Teow',
-        'portion_size': '1 pinggan (250g)',
+        'name': 'Char Kway Teow with Cockles & Prawns',
+        'portion_size': '1 plate (250g)',
         'calories': 742.0,
         'protein': 22.8,
         'carbs': 76.5,
@@ -416,68 +628,48 @@ class DatabaseHelper {
         'dietary_tags': 'halal',
       },
       {
-        'name': 'Laksa Sarawak',
-        'portion_size': '1 mangkuk (400g)',
-        'calories': 589.0,
-        'protein': 24.1,
-        'carbs': 52.0,
-        'fat': 32.5,
+        'name': 'Bak Kut Teh (Herbal Chicken Claypot)',
+        'portion_size': '1 bowl (350g)',
+        'calories': 390.0,
+        'protein': 32.0,
+        'carbs': 12.0,
+        'fat': 24.0,
         'is_custom': 0,
-        'dietary_tags': 'halal',
+        'dietary_tags': 'halal,lactose_free',
       },
       {
-        'name': 'Satay Ayam with Kuah Kacang',
-        'portion_size': '5 cucuk (150g)',
-        'calories': 365.0,
-        'protein': 22.0,
-        'carbs': 18.0,
-        'fat': 23.0,
-        'is_custom': 0,
-        'dietary_tags': 'halal',
-      },
-      {
-        'name': 'Tosai / Thosai',
-        'portion_size': '1 keping (100g)',
-        'calories': 165.0,
-        'protein': 4.0,
-        'carbs': 29.0,
-        'fat': 3.5,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian,lactose_free',
-      },
-      {
-        'name': 'Nasi Putih',
-        'portion_size': '1 mangkuk (150g)',
-        'calories': 195.0,
-        'protein': 4.0,
-        'carbs': 44.0,
-        'fat': 0.4,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian,lactose_free',
-      },
-      {
-        'name': 'Ayam Masak Merah',
-        'portion_size': '1 ketul (120g)',
+        'name': 'Ikan Bakar Pari with Air Asam',
+        'portion_size': '1 serving (180g)',
         'calories': 210.0,
-        'protein': 21.0,
-        'carbs': 8.5,
-        'fat': 10.0,
+        'protein': 29.0,
+        'carbs': 4.0,
+        'fat': 8.5,
         'is_custom': 0,
-        'dietary_tags': 'halal',
+        'dietary_tags': 'halal,lactose_free',
       },
       {
-        'name': 'Ikan Kembung Goreng',
-        'portion_size': '1 ekor (100g)',
-        'calories': 180.0,
-        'protein': 22.0,
-        'carbs': 0.0,
-        'fat': 10.0,
+        'name': 'Ayam Percik Kelantan',
+        'portion_size': '1 piece (150g)',
+        'calories': 280.0,
+        'protein': 26.0,
+        'carbs': 9.0,
+        'fat': 15.0,
+        'is_custom': 0,
+        'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Tom Yum Seafood Soup',
+        'portion_size': '1 bowl (300g)',
+        'calories': 220.0,
+        'protein': 21.0,
+        'carbs': 14.0,
+        'fat': 8.0,
         'is_custom': 0,
         'dietary_tags': 'halal,lactose_free',
       },
       {
         'name': 'Sayur Kangkung Belacan',
-        'portion_size': '1 hidangan (120g)',
+        'portion_size': '1 serving (120g)',
         'calories': 95.0,
         'protein': 3.8,
         'carbs': 5.2,
@@ -486,38 +678,30 @@ class DatabaseHelper {
         'dietary_tags': 'halal,lactose_free',
       },
       {
-        'name': 'Tempeh Goreng',
-        'portion_size': '3 keping (80g)',
-        'calories': 160.0,
-        'protein': 15.0,
-        'carbs': 7.5,
-        'fat': 8.8,
+        'name': 'Tofu Sambal Petai',
+        'portion_size': '1 plate (150g)',
+        'calories': 180.0,
+        'protein': 12.0,
+        'carbs': 10.0,
+        'fat': 10.0,
         'is_custom': 0,
         'dietary_tags': 'halal,vegetarian,lactose_free',
       },
+
+      // --- LATE SNACK SLOTS ---
       {
-        'name': 'Pisang Goreng',
-        'portion_size': '3 biji (100g)',
-        'calories': 198.0,
-        'protein': 1.8,
-        'carbs': 34.0,
-        'fat': 6.2,
-        'is_custom': 0,
-        'dietary_tags': 'halal,vegetarian,lactose_free',
-      },
-      {
-        'name': 'Kuih Seri Muka',
-        'portion_size': '1 ketul (60g)',
-        'calories': 145.0,
-        'protein': 2.5,
-        'carbs': 24.0,
-        'fat': 4.2,
+        'name': 'Roti Telur',
+        'portion_size': '1 piece (120g)',
+        'calories': 350.0,
+        'protein': 11.5,
+        'carbs': 46.0,
+        'fat': 13.5,
         'is_custom': 0,
         'dietary_tags': 'halal,vegetarian',
       },
       {
-        'name': 'Sup Ayam',
-        'portion_size': '1 mangkuk (250g)',
+        'name': 'Sup Ayam Campur with Herbs',
+        'portion_size': '1 bowl (250g)',
         'calories': 120.0,
         'protein': 15.0,
         'carbs': 4.0,
@@ -526,14 +710,64 @@ class DatabaseHelper {
         'dietary_tags': 'halal,lactose_free',
       },
       {
-        'name': 'Suku Suku Separuh Plate (Rice, Fish, Greens)',
-        'portion_size': '1 pinggan (350g)',
-        'calories': 450.0,
-        'protein': 32.0,
-        'carbs': 48.0,
-        'fat': 14.0,
+        'name': 'Bubur Cha Cha',
+        'portion_size': '1 small bowl (150g)',
+        'calories': 185.0,
+        'protein': 2.0,
+        'carbs': 32.0,
+        'fat': 5.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Tau Foo Fah (Soybean Pudding)',
+        'portion_size': '1 bowl (180g)',
+        'calories': 125.0,
+        'protein': 6.5,
+        'carbs': 22.0,
+        'fat': 1.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Satay Ayam with Cucumber (3 sticks)',
+        'portion_size': '3 sticks (90g)',
+        'calories': 195.0,
+        'protein': 14.0,
+        'carbs': 9.0,
+        'fat': 11.5,
         'is_custom': 0,
         'dietary_tags': 'halal,lactose_free',
+      },
+      {
+        'name': 'Air Soya Kurang Manis',
+        'portion_size': '1 glass (250ml)',
+        'calories': 95.0,
+        'protein': 7.0,
+        'carbs': 11.0,
+        'fat': 2.5,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Guava & Papaya Fruit Slices with Asam Boi',
+        'portion_size': '1 cup (150g)',
+        'calories': 65.0,
+        'protein': 1.2,
+        'carbs': 15.0,
+        'fat': 0.4,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
+      },
+      {
+        'name': 'Cham O Ais (Coffee & Tea Kosong)',
+        'portion_size': '1 glass (250ml)',
+        'calories': 30.0,
+        'protein': 0.4,
+        'carbs': 7.0,
+        'fat': 0.1,
+        'is_custom': 0,
+        'dietary_tags': 'halal,vegetarian,lactose_free',
       },
     ];
 
@@ -546,77 +780,201 @@ class DatabaseHelper {
     }
 
     final defaultActivities = <Map<String, dynamic>>[
+      // ─── 1. GYM & RESISTANCE (Strength Mode) ───
       {
-        'name': 'Brisk Walking',
-        'category': 'Walking',
-        'met_value': 3.8,
-        'target_focus': 'balanced',
-      },
-      {
-        'name': 'Badminton Casual/Match',
-        'category': 'Sports',
-        'met_value': 5.5,
-        'target_focus': 'stamina',
-      },
-      {
-        'name': 'Bodyweight Circuit / Calisthenics',
-        'category': 'Gym',
+        'name': 'Barbell Squat',
+        'category': 'gym',
         'met_value': 6.0,
         'target_focus': 'muscle',
+        'default_mode': 'strength',
       },
       {
-        'name': 'Jogging',
-        'category': 'Running',
-        'met_value': 7.0,
-        'target_focus': 'stamina',
+        'name': 'Flat Bench Press',
+        'category': 'gym',
+        'met_value': 5.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
       },
       {
-        'name': 'Weight Lifting / Resistance',
-        'category': 'Gym',
+        'name': 'Barbell Deadlift',
+        'category': 'gym',
+        'met_value': 6.0,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Overhead Press',
+        'category': 'gym',
         'met_value': 5.0,
         'target_focus': 'muscle',
+        'default_mode': 'strength',
       },
       {
-        'name': 'Running (Fast 10.8 km/h)',
-        'category': 'Running',
-        'met_value': 10.5,
+        'name': 'Lat Pulldown',
+        'category': 'gym',
+        'met_value': 4.8,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Dumbbell Bicep Curls',
+        'category': 'gym',
+        'met_value': 4.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Tricep Pushdown',
+        'category': 'gym',
+        'met_value': 4.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Leg Press',
+        'category': 'gym',
+        'met_value': 5.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+
+      // ─── 2. CALISTHENICS (Strength Mode) ───
+      {
+        'name': 'Standard Push-ups',
+        'category': 'calisthenics',
+        'met_value': 5.0,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Diamond Push-ups',
+        'category': 'calisthenics',
+        'met_value': 5.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Bodyweight Air Squats',
+        'category': 'calisthenics',
+        'met_value': 5.0,
+        'target_focus': 'balanced',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Walking Lunges',
+        'category': 'calisthenics',
+        'met_value': 5.2,
+        'target_focus': 'balanced',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Pull-ups',
+        'category': 'calisthenics',
+        'met_value': 6.5,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Core Plank',
+        'category': 'calisthenics',
+        'met_value': 3.8,
+        'target_focus': 'balanced',
+        'default_mode': 'strength',
+      },
+      {
+        'name': 'Dips',
+        'category': 'calisthenics',
+        'met_value': 5.8,
+        'target_focus': 'muscle',
+        'default_mode': 'strength',
+      },
+
+      // ─── 3. CARDIO (Distance Mode) ───
+      {
+        'name': 'Outdoor Running',
+        'category': 'cardio',
+        'met_value': 8.5,
         'target_focus': 'stamina',
+        'default_mode': 'distance',
       },
       {
-        'name': 'Cycling (Moderate 15-19 km/h)',
-        'category': 'Cycling',
+        'name': 'Treadmill Run',
+        'category': 'cardio',
+        'met_value': 8.0,
+        'target_focus': 'stamina',
+        'default_mode': 'distance',
+      },
+      {
+        'name': 'Outdoor Road Cycling',
+        'category': 'cardio',
+        'met_value': 7.5,
+        'target_focus': 'stamina',
+        'default_mode': 'distance',
+      },
+      {
+        'name': 'Stationary Bike',
+        'category': 'cardio',
         'met_value': 6.8,
         'target_focus': 'stamina',
+        'default_mode': 'distance',
       },
       {
-        'name': 'Swimming (Freestyle Moderate)',
-        'category': 'Swimming',
+        'name': 'Brisk Walking',
+        'category': 'cardio',
+        'met_value': 3.8,
+        'target_focus': 'balanced',
+        'default_mode': 'distance',
+      },
+      {
+        'name': 'Rowing Machine',
+        'category': 'cardio',
         'met_value': 7.0,
         'target_focus': 'stamina',
+        'default_mode': 'distance',
       },
+
+      // ─── 4. SPORTS & HIIT (Rounds Mode) ───
       {
-        'name': 'Yoga & Stretching',
-        'category': 'Flexibility',
-        'met_value': 2.5,
-        'target_focus': 'balanced',
+        'name': 'Badminton (Match/Casual)',
+        'category': 'sports',
+        'met_value': 5.5,
+        'target_focus': 'stamina',
+        'default_mode': 'rounds',
       },
       {
         'name': 'Jump Rope',
-        'category': 'Cardio',
-        'met_value': 8.8,
+        'category': 'sports',
+        'met_value': 11.8,
         'target_focus': 'stamina',
+        'default_mode': 'rounds',
       },
       {
         'name': 'Futsal / Football',
-        'category': 'Sports',
+        'category': 'sports',
         'met_value': 8.0,
         'target_focus': 'stamina',
+        'default_mode': 'rounds',
       },
       {
-        'name': 'Sepak Takraw',
-        'category': 'Sports',
-        'met_value': 6.0,
-        'target_focus': 'balanced',
+        'name': 'Basketball',
+        'category': 'sports',
+        'met_value': 7.5,
+        'target_focus': 'stamina',
+        'default_mode': 'rounds',
+      },
+      {
+        'name': 'Boxing',
+        'category': 'sports',
+        'met_value': 7.8,
+        'target_focus': 'stamina',
+        'default_mode': 'rounds',
+      },
+      {
+        'name': 'HIIT Circuit',
+        'category': 'sports',
+        'met_value': 8.0,
+        'target_focus': 'stamina',
+        'default_mode': 'rounds',
       },
     ];
 
@@ -631,17 +989,15 @@ class DatabaseHelper {
     await batch.commit(noResult: true);
   }
 
-  /// Public entry-point that seeds Malaysian Food Composition data
-  /// only when the foods table is empty. Safe to call at any time.
-  Future<void> seedDefaultMalaysianData() async {
+  /// Public entry-point that seeds authentic MyFCD data and categorized activities.
+  /// Safe to call at any time.
+  Future<void> seedDefaultData() async {
     final db = await database;
-    final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM foods'),
-    );
-    if (count == null || count == 0) {
-      await seedInitialData(db);
-    }
+    await seedInitialData(db);
   }
+
+  /// Alias for backward compatibility.
+  Future<void> seedDefaultMalaysianData() => seedDefaultData();
 
   // --- FOOD OPERATIONS ---
 
@@ -763,6 +1119,18 @@ class DatabaseHelper {
   Future<List<Activity>> getAllActivities() async {
     final db = await database;
     final res = await db.query('activities', orderBy: 'name ASC');
+    return res.map(Activity.fromMap).toList(growable: false);
+  }
+
+  /// Returns all activities in a specific category ('gym', 'calisthenics', 'cardio', 'sports').
+  Future<List<Activity>> getActivitiesByCategory(String category) async {
+    final db = await database;
+    final res = await db.query(
+      'activities',
+      where: 'category = ?',
+      whereArgs: [category.toLowerCase()],
+      orderBy: 'name ASC',
+    );
     return res.map(Activity.fromMap).toList(growable: false);
   }
 

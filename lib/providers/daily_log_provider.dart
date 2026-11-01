@@ -170,6 +170,11 @@ final recentFoodsProvider = FutureProvider<List<FoodItem>>((ref) async {
   return await DatabaseHelper.instance.getRecentFoods(limit: 10);
 });
 
+/// Provider exposing all foods from SQLite (seeded + custom).
+final allFoodsProvider = FutureProvider<List<FoodItem>>((ref) async {
+  return await DatabaseHelper.instance.getAllFoods();
+});
+
 /// Remaining Calories = Target - Consumed + Burned.
 final remainingCaloriesProvider = Provider<double>((ref) {
   final target = ref.watch(targetCaloriesProvider);

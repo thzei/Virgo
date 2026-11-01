@@ -71,7 +71,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   void _onFoodTapped(FoodItem food) {
     showDialog<void>(
       context: context,
-      builder: (_) => _PortionMultiplierDialog(
+      builder: (_) => PortionMultiplierDialog(
         food: food,
         mealSlot: _selectedSlot,
       ),
@@ -422,22 +422,23 @@ class _FoodTile extends StatelessWidget {
   }
 }
 
-class _PortionMultiplierDialog extends ConsumerStatefulWidget {
+class PortionMultiplierDialog extends ConsumerStatefulWidget {
   final FoodItem food;
   final MealSlot mealSlot;
 
-  const _PortionMultiplierDialog({
+  const PortionMultiplierDialog({
+    super.key,
     required this.food,
     required this.mealSlot,
   });
 
   @override
-  ConsumerState<_PortionMultiplierDialog> createState() =>
+  ConsumerState<PortionMultiplierDialog> createState() =>
       _PortionMultiplierDialogState();
 }
 
 class _PortionMultiplierDialogState
-    extends ConsumerState<_PortionMultiplierDialog> {
+    extends ConsumerState<PortionMultiplierDialog> {
   double _servings = 1.0;
   late MealSlot _slot;
 

@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/biometric_calculator.dart';
+import '../../core/utils/recommendation_engine.dart';
 import '../../models/daily_log.dart';
 import '../../models/meal_slot.dart';
 import '../../models/user_profile.dart';
 import '../../providers/daily_log_provider.dart';
+import '../../providers/program_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../meal_planner/log_meal_screen.dart';
 import '../settings/settings_screen.dart';
@@ -136,6 +138,22 @@ class _DashboardBody extends ConsumerWidget {
           }),
           const SizedBox(height: 24),
 
+          // ─── 30-DAY PROGRAM ROUTINE HIGHLIGHT ───
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                "Today's Routine",
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const _TodayRoutineCard(),
+          const SizedBox(height: 24),
+
           // ─── TODAY'S WORKOUTS SECTION ───
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -223,6 +241,8 @@ class _MealSlotCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final allFoodsAsync = ref.watch(allFoodsProvider);
+    final profile = ref.watch(userProfileProvider).value;
     final hasItems = logs.isNotEmpty;
 
     return Card(
@@ -349,6 +369,73 @@ class _MealSlotCard extends ConsumerWidget {
                   }).toList(),
                 ),
               ),
+            allFoodsAsync.when(
+              data: (foods) {
+                if (profile == null) return const SizedBox.shrink();
+                final recs = RecommendationEngine.recommendFoodsForSlot(
+                  profile: profile,
+                  slot: slot,
+                  allFoods: foods,
+                  limit: 4,
+                );
+                if (recs.isEmpty) return const SizedBox.shrink();
+
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.auto_awesome,
+                            size: 13,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Recommended for You',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: recs.map((rec) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8.0),
+                              child: ActionChip(
+                                avatar: const Icon(Icons.add, size: 14),
+                                label: Text(
+                                  '${rec.name} (${rec.calories.toStringAsFixed(0)} kcal)',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                onPressed: () {
+                                  showDialog<void>(
+                                    context: context,
+                                    builder: (_) => PortionMultiplierDialog(
+                                      food: rec,
+                                      mealSlot: slot,
+                                    ),
+                                  );
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
@@ -1118,6 +1205,242 @@ class _QuickActionsRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Today's Routine Highlight Card (Phase 6)
+// ─────────────────────────────────────────────────
+
+class _TodayRoutineCard extends ConsumerWidget {
+  const _TodayRoutineCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final programState = ref.watch(workoutProgramProvider);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    if (programState.isLoading || programState.programDays.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final routine = programState.todayRoutine;
+    if (routine == null) return const SizedBox.shrink();
+
+    final isCompleted = programState.isCurrentDayCompleted;
+
+    return Card(
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isCompleted
+              ? Colors.teal.shade300
+              : colorScheme.primary.withAlpha(80),
+          width: 1.5,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: isCompleted
+                      ? Colors.teal.shade50
+                      : colorScheme.primaryContainer,
+                  child: Icon(
+                    routine.isRestDay
+                        ? Icons.nightlife
+                        : (isCompleted
+                            ? Icons.check_circle
+                            : Icons.fitness_center),
+                    color: isCompleted
+                        ? Colors.teal.shade700
+                        : colorScheme.primary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'DAY ${routine.dayNumber} OF 30',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isCompleted
+                                  ? Colors.teal.shade100
+                                  : colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              isCompleted
+                                  ? 'COMPLETED'
+                                  : routine.focus.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isCompleted
+                                    ? Colors.teal.shade900
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        routine.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (routine.isRestDay)
+              Text(
+                routine.tips,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontStyle: FontStyle.italic,
+                ),
+              )
+            else ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: routine.exercises.take(3).map((ex) {
+                  return Chip(
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: EdgeInsets.zero,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    label: Text(
+                      '${ex.name} (${ex.summaryLabel})',
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  );
+                }).toList(),
+              ),
+              if (routine.exercises.length > 3)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '+${routine.exercises.length - 3} more exercises',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.outline,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    Icons.local_fire_department,
+                    size: 14,
+                    color: Colors.orange.shade700,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '~${routine.estimatedTotalCalories.toStringAsFixed(0)} kcal',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.orange.shade900,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 14,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '~${routine.estimatedDurationMinutes.toStringAsFixed(0)} mins',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: isCompleted
+                  ? OutlinedButton.icon(
+                      icon: const Icon(Icons.check, size: 16),
+                      label: const Text('Routine Completed Today'),
+                      onPressed: () {
+                        ref
+                            .read(workoutProgramProvider.notifier)
+                            .uncompleteDay(routine.dayNumber);
+                      },
+                    )
+                  : FilledButton.icon(
+                      icon: const Icon(Icons.play_arrow, size: 16),
+                      label: Text(
+                        routine.isRestDay
+                            ? 'Mark Rest Day Completed'
+                            : 'Log Routine (${routine.exercises.length} Exercises)',
+                      ),
+                      onPressed: () async {
+                        await ref
+                            .read(workoutProgramProvider.notifier)
+                            .logAndCompleteRoutine();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Logged and completed Day ${routine.dayNumber}: ${routine.title}!',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
