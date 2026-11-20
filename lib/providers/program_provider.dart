@@ -12,6 +12,7 @@ const String _kCurrentDayKey = 'virgo_program_current_day';
 const String _kCompletedDaysKey = 'virgo_program_completed_days';
 const String _kCompletedDatesKey = 'virgo_program_completed_dates';
 const String _kLastCompletedDateKey = 'virgo_program_last_completed_date';
+const String _kRestedDateKey = 'virgo_program_rested_date';
 
 /// State of the 30-day progressive workout program.
 @immutable
@@ -20,6 +21,8 @@ class WorkoutProgramState {
   final Set<int> completedDays; // e.g., {1, 2, 3}
   final Map<int, String> completedDates; // Day -> ISO date (YYYY-MM-DD)
   final String? lastCompletedDate; // Date when routine was last completed
+  final String? restedDate; // Date when user chose an unscheduled Pause / Rest today
+  final ActivityLevel activityLevel;
   final List<WorkoutProgramDay> programDays;
   final bool isLoading;
   final String? error;
@@ -29,6 +32,8 @@ class WorkoutProgramState {
     this.completedDays = const <int>{},
     this.completedDates = const <int, String>{},
     this.lastCompletedDate,
+    this.restedDate,
+    this.activityLevel = ActivityLevel.moderatelyActive,
     this.programDays = const <WorkoutProgramDay>[],
     this.isLoading = false,
     this.error,
@@ -39,6 +44,10 @@ class WorkoutProgramState {
     Set<int>? completedDays,
     Map<int, String>? completedDates,
     String? lastCompletedDate,
+    bool clearLastCompletedDate = false,
+    String? restedDate,
+    bool clearRestedDate = false,
+    ActivityLevel? activityLevel,
     List<WorkoutProgramDay>? programDays,
     bool? isLoading,
     String? error,
@@ -47,7 +56,11 @@ class WorkoutProgramState {
       currentDay: currentDay ?? this.currentDay,
       completedDays: completedDays ?? this.completedDays,
       completedDates: completedDates ?? this.completedDates,
-      lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
+      lastCompletedDate: clearLastCompletedDate
+          ? null
+          : (lastCompletedDate ?? this.lastCompletedDate),
+      restedDate: clearRestedDate ? null : (restedDate ?? this.restedDate),
+      activityLevel: activityLevel ?? this.activityLevel,
       programDays: programDays ?? this.programDays,
       isLoading: isLoading ?? this.isLoading,
       error: error,
@@ -67,6 +80,33 @@ class WorkoutProgramState {
     return lastCompletedDate == today;
   }
 
+  bool get isPausedToday {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    return restedDate == today && !isCompletedToday;
+  }
+
+  String get palBadgeLabel =>
+      WorkoutProgramGenerator.palAdaptationBadgeLabel(activityLevel);
+
+  /// Returns the day number (1-30) that was completed today, or `(currentDay - 1)` fallback.
+  int get completedTodayDayNumber {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    for (final entry in completedDates.entries) {
+      if (entry.value == today) {
+        return entry.key;
+      }
+    }
+    return (currentDay > 1 ? currentDay - 1 : 1).clamp(1, 30);
+  }
+
+  /// Returns the [WorkoutProgramDay] that was completed today.
+  WorkoutProgramDay? get completedTodayRoutine {
+    if (programDays.isEmpty) return null;
+    final dayNum = completedTodayDayNumber;
+    final index = (dayNum - 1).clamp(0, programDays.length - 1);
+    return programDays[index];
+  }
+
   double get completionPercentage {
     if (programDays.isEmpty) return 0.0;
     return completedDays.length / programDays.length;
@@ -75,28 +115,64 @@ class WorkoutProgramState {
 
 /// Notifier managing 30-Day Progressive Workout Program state with persistent storage.
 class ProgramNotifier extends Notifier<WorkoutProgramState> {
+  int _loadToken = 0;
+  WorkoutProgramState? _lastState;
+
+  void _setState(WorkoutProgramState next) {
+    state = next;
+    _lastState = next;
+  }
+
   @override
   WorkoutProgramState build() {
     final profileAsync = ref.watch(userProfileProvider);
-    final goal = profileAsync.value?.goal ?? FitnessGoal.maintenance;
-    final days = WorkoutProgramGenerator.generate30DayProgram(goal);
+    final profile = profileAsync.value;
+    final goal = profile?.goal ?? FitnessGoal.maintenance;
+    final activityLevel =
+        profile?.activityLevel ?? ActivityLevel.moderatelyActive;
+    final days = WorkoutProgramGenerator.generate30DayProgram(
+      goal,
+      activityLevel: activityLevel,
+      palMultiplier: profile?.palMultiplier,
+    );
 
-    _loadFromPreferences(days);
+    final token = ++_loadToken;
+    final previous = _lastState;
+    if (previous != null && !previous.isLoading) {
+      final preserved = previous.copyWith(
+        activityLevel: activityLevel,
+        programDays: days,
+        isLoading: false,
+      );
+      _lastState = preserved;
+      return preserved;
+    }
 
-    return WorkoutProgramState(
+    _loadFromPreferences(days, activityLevel, token);
+
+    final initial = WorkoutProgramState(
+      activityLevel: activityLevel,
       programDays: days,
       isLoading: true,
     );
+    _lastState = initial;
+    return initial;
   }
 
-  Future<void> _loadFromPreferences(List<WorkoutProgramDay> days) async {
+  Future<void> _loadFromPreferences(
+    List<WorkoutProgramDay> days,
+    ActivityLevel activityLevel,
+    int token,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || token != _loadToken) return;
       final savedDay = prefs.getInt(_kCurrentDayKey) ?? 1;
       final savedCompletedList = prefs.getStringList(_kCompletedDaysKey) ?? [];
       final savedCompletedDatesJson =
           prefs.getString(_kCompletedDatesKey) ?? '{}';
       final lastCompletedDate = prefs.getString(_kLastCompletedDateKey);
+      final restedDate = prefs.getString(_kRestedDateKey);
 
       final completedDays = savedCompletedList
           .map((s) => int.tryParse(s))
@@ -115,45 +191,64 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
         }
       } catch (_) {}
 
-      state = WorkoutProgramState(
-        currentDay: savedDay.clamp(1, 30),
-        completedDays: completedDays,
-        completedDates: completedDates,
-        lastCompletedDate: lastCompletedDate,
-        programDays: days,
-        isLoading: false,
+      if (!ref.mounted || token != _loadToken) return;
+      _setState(
+        WorkoutProgramState(
+          currentDay: savedDay.clamp(1, 30),
+          completedDays: completedDays,
+          completedDates: completedDates,
+          lastCompletedDate: lastCompletedDate,
+          restedDate: restedDate,
+          activityLevel: activityLevel,
+          programDays: days,
+          isLoading: false,
+        ),
       );
     } catch (e) {
-      state = state.copyWith(
-        programDays: days,
-        isLoading: false,
-        error: e.toString(),
+      if (!ref.mounted || token != _loadToken) return;
+      _setState(
+        state.copyWith(
+          activityLevel: activityLevel,
+          programDays: days,
+          isLoading: false,
+          error: e.toString(),
+        ),
       );
     }
   }
 
   Future<void> setCurrentDay(int day) async {
+    if (state.isCompletedToday) return;
+    _loadToken++;
     final clamped = day.clamp(1, 30);
-    state = state.copyWith(currentDay: clamped);
+    _setState(state.copyWith(currentDay: clamped));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kCurrentDayKey, clamped);
   }
 
-  Future<bool> completeDay(int day) async {
+  Future<bool> completeDay(int day, {bool advanceIfCurrent = false}) async {
     final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
     if (state.lastCompletedDate == todayDate) {
       return false; // Already completed a routine today
     }
 
+    _loadToken++;
     final clamped = day.clamp(1, 30);
     final newCompleted = Set<int>.from(state.completedDays)..add(clamped);
     final newDates = Map<int, String>.from(state.completedDates)
       ..[clamped] = todayDate;
+    final bool shouldAdvance =
+        advanceIfCurrent && clamped == state.currentDay && state.currentDay < 30;
+    final int nextDay = shouldAdvance ? state.currentDay + 1 : state.currentDay;
 
-    state = state.copyWith(
-      completedDays: newCompleted,
-      completedDates: newDates,
-      lastCompletedDate: todayDate,
+    _setState(
+      state.copyWith(
+        currentDay: nextDay,
+        completedDays: newCompleted,
+        completedDates: newDates,
+        lastCompletedDate: todayDate,
+        clearRestedDate: true,
+      ),
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -166,23 +261,30 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
       jsonEncode(newDates.map((k, v) => MapEntry(k.toString(), v))),
     );
     await prefs.setString(_kLastCompletedDateKey, todayDate);
+    await prefs.remove(_kRestedDateKey);
+    if (shouldAdvance) {
+      await prefs.setInt(_kCurrentDayKey, nextDay);
+    }
     return true;
   }
 
   Future<void> uncompleteDay(int day) async {
+    if (state.isCompletedToday && day != state.completedTodayDayNumber) {
+      return;
+    }
+    _loadToken++;
     final newCompleted = Set<int>.from(state.completedDays)..remove(day);
     final newDates = Map<int, String>.from(state.completedDates)..remove(day);
     final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
-    String? updatedLastDate = state.lastCompletedDate;
-    if (updatedLastDate == todayDate) {
-      updatedLastDate = null;
-    }
+    final bool clearToday = state.lastCompletedDate == todayDate;
 
-    state = state.copyWith(
-      completedDays: newCompleted,
-      completedDates: newDates,
-      lastCompletedDate: updatedLastDate,
+    _setState(
+      state.copyWith(
+        completedDays: newCompleted,
+        completedDates: newDates,
+        clearLastCompletedDate: clearToday,
+      ),
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -194,7 +296,7 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
       _kCompletedDatesKey,
       jsonEncode(newDates.map((k, v) => MapEntry(k.toString(), v))),
     );
-    if (updatedLastDate == null) {
+    if (clearToday) {
       await prefs.remove(_kLastCompletedDateKey);
     }
   }
@@ -202,6 +304,7 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
   /// Undoes today's completed routine, resets completion lock, and removes
   /// any spammed [Day X] workout logs from today's daily log.
   Future<void> undoToday() async {
+    _loadToken++;
     final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
     int? dayToRemove;
     for (final entry in state.completedDates.entries) {
@@ -220,13 +323,17 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
 
     final targetDay = dayToRemove ?? state.currentDay;
 
-    state = WorkoutProgramState(
-      currentDay: targetDay,
-      completedDays: newCompleted,
-      completedDates: newDates,
-      lastCompletedDate: null,
-      programDays: state.programDays,
-      isLoading: false,
+    _setState(
+      WorkoutProgramState(
+        currentDay: targetDay,
+        completedDays: newCompleted,
+        completedDates: newDates,
+        lastCompletedDate: null,
+        restedDate: null,
+        activityLevel: state.activityLevel,
+        programDays: state.programDays,
+        isLoading: false,
+      ),
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -239,6 +346,7 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
       jsonEncode(newDates.map((k, v) => MapEntry(k.toString(), v))),
     );
     await prefs.remove(_kLastCompletedDateKey);
+    await prefs.remove(_kRestedDateKey);
     await prefs.setInt(_kCurrentDayKey, targetDay);
 
     // Delete spammed [Day X] workout logs for today from SQLite
@@ -249,12 +357,16 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
   /// Resets 30-day program back to Day 1, clears all completed state,
   /// and deletes spammed [Day X] workout logs from today.
   Future<void> resetProgram() async {
+    _loadToken++;
     final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    state = state.copyWith(
-      currentDay: 1,
-      completedDays: const <int>{},
-      completedDates: const <int, String>{},
-      lastCompletedDate: null,
+    _setState(
+      state.copyWith(
+        currentDay: 1,
+        completedDays: const <int>{},
+        completedDates: const <int, String>{},
+        clearLastCompletedDate: true,
+        clearRestedDate: true,
+      ),
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -262,6 +374,7 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
     await prefs.remove(_kCompletedDaysKey);
     await prefs.remove(_kCompletedDatesKey);
     await prefs.remove(_kLastCompletedDateKey);
+    await prefs.remove(_kRestedDateKey);
 
     // Delete spammed [Day X] workout logs for today from SQLite
     await DatabaseHelper.instance.deleteProgramLogsForDate(todayDate);
@@ -296,7 +409,7 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
 
         await dailyLogNotifier.addActivityLog(
           itemId: null,
-          name: '[Day ${state.currentDay}] ${ex.name}',
+          name: ex.name,
           durationMinutes: duration,
           caloriesBurned: ex.estimatedCalories,
           exerciseMode: ex.mode.name,
@@ -306,15 +419,50 @@ class ProgramNotifier extends Notifier<WorkoutProgramState> {
           weightLiftedKg: ex.weightKg,
           roundsCount: ex.rounds,
           skipsCount: ex.skips,
+          programRoutineLabel: 'Day ${state.currentDay} Routine',
         );
       }
     }
 
-    final completed = await completeDay(state.currentDay);
-    if (completed && state.currentDay < 30) {
-      await setCurrentDay(state.currentDay + 1);
+    return await completeDay(state.currentDay, advanceIfCurrent: true);
+  }
+
+  /// Marks a PAL-scheduled Rest / Recovery day complete with 0 extra workout calories
+  /// and advances to the next program day.
+  Future<bool> checkInScheduledRestDay() async {
+    final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (state.lastCompletedDate == todayDate) {
+      return false;
     }
-    return completed;
+    return await completeDay(state.currentDay, advanceIfCurrent: true);
+  }
+
+  /// Handles "Take a Rest Day Today":
+  /// - If today is already a PAL-scheduled Rest Day, checks it in with 0 kcal.
+  /// - If today is an active workout day, sets [restedDate] = today (0 kcal) WITHOUT
+  ///   completing the active day or logging fake workout calories, keeping [currentDay] intact for tomorrow.
+  Future<bool> takeRestDayToday() async {
+    final todayDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (state.lastCompletedDate == todayDate) {
+      return false;
+    }
+    if (state.todayRoutine?.isRestDay == true) {
+      return checkInScheduledRestDay();
+    }
+
+    _loadToken++;
+    _setState(state.copyWith(restedDate: todayDate));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kRestedDateKey, todayDate);
+    return true;
+  }
+
+  /// Resumes today's paused active workout day.
+  Future<void> resumeWorkoutToday() async {
+    _loadToken++;
+    _setState(state.copyWith(clearRestedDate: true));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kRestedDateKey);
   }
 }
 

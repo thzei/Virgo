@@ -6,6 +6,7 @@ import '../../core/utils/biometric_calculator.dart';
 import '../../models/user_profile.dart';
 import '../../models/weight_log.dart';
 import '../../providers/user_profile_provider.dart';
+import '../../core/widgets/glass_segmented_control.dart';
 import '../main_navigation_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -313,23 +314,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 // --- Gender ---
                 const _SectionLabel(label: 'Gender'),
                 const SizedBox(height: 8),
-                SegmentedButton<Gender>(
-                  showSelectedIcon: false,
+                LiquidGlassSegmentedControl<Gender>(
+                  selectedValue: _gender,
                   segments: const [
-                    ButtonSegment(
+                    GlassSegment(
                       value: Gender.male,
-                      label: Text('Male'),
-                      icon: Icon(Icons.male),
+                      label: 'Male',
+                      icon: Icons.male,
                     ),
-                    ButtonSegment(
+                    GlassSegment(
                       value: Gender.female,
-                      label: Text('Female'),
-                      icon: Icon(Icons.female),
+                      label: 'Female',
+                      icon: Icons.female,
                     ),
                   ],
-                  selected: {_gender},
-                  onSelectionChanged: (v) =>
-                      setState(() => _gender = v.first),
+                  onValueChanged: (v) => setState(() => _gender = v),
                 ),
                 const SizedBox(height: 16),
 
@@ -438,25 +437,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 // --- Fitness Goal ---
                 const _SectionLabel(label: 'Goal'),
                 const SizedBox(height: 8),
-                SegmentedButton<FitnessGoal>(
-                  showSelectedIcon: false,
+                LiquidGlassSegmentedControl<FitnessGoal>(
+                  selectedValue: _goal,
                   segments: const [
-                    ButtonSegment(
+                    GlassSegment(
                       value: FitnessGoal.weightGain,
-                      label: Text('Muscle', maxLines: 1),
+                      label: 'Muscle',
                     ),
-                    ButtonSegment(
+                    GlassSegment(
                       value: FitnessGoal.weightLoss,
-                      label: Text('Stamina', maxLines: 1),
+                      label: 'Stamina',
                     ),
-                    ButtonSegment(
+                    GlassSegment(
                       value: FitnessGoal.maintenance,
-                      label: Text('Balanced', maxLines: 1),
+                      label: 'Balanced',
                     ),
                   ],
-                  selected: {_goal},
-                  onSelectionChanged: (v) =>
-                      setState(() => _goal = v.first),
+                  onValueChanged: (v) => setState(() => _goal = v),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -499,29 +496,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 // --- User Type ---
                 const _SectionLabel(label: 'User Type'),
                 const SizedBox(height: 8),
-                SegmentedButton<CalculationProfile>(
-                  showSelectedIcon: false,
+                LiquidGlassSegmentedControl<CalculationProfile>(
+                  selectedValue: _calculationProfile,
                   segments: const [
-                    ButtonSegment(
+                    GlassSegment(
                       value: CalculationProfile.asianStandard,
-                      label: Text('Asian', maxLines: 1),
-                      icon: Icon(Icons.location_on_outlined),
+                      label: 'Asian',
+                      icon: Icons.location_on_outlined,
                     ),
-                    ButtonSegment(
+                    GlassSegment(
                       value: CalculationProfile.globalWho,
-                      label: Text('Global', maxLines: 1),
-                      icon: Icon(Icons.public_outlined),
+                      label: 'Global',
+                      icon: Icons.public_outlined,
                     ),
-                    ButtonSegment(
+                    GlassSegment(
                       value: CalculationProfile.athlete,
-                      label: Text('Athlete', maxLines: 1),
-                      icon: Icon(Icons.sports_gymnastics),
+                      label: 'Athlete',
+                      icon: Icons.sports_gymnastics,
                     ),
                   ],
-                  selected: {_calculationProfile},
-                  onSelectionChanged: (v) => setState(() {
-                    _calculationProfile = v.first;
-                    _isAthlete = v.first == CalculationProfile.athlete;
+                  onValueChanged: (v) => setState(() {
+                    _calculationProfile = v;
+                    _isAthlete = v == CalculationProfile.athlete;
                   }),
                 ),
                 const SizedBox(height: 6),

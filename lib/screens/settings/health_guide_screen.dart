@@ -149,32 +149,40 @@ class HealthGuideScreen extends StatelessWidget {
                     'Clinical studies from the World Health Organization (WHO) and Malaysian Ministry of Health (MOH) confirm that Asian populations generally have a higher percentage of visceral body fat and elevated risk of type-2 diabetes and cardiovascular disease at lower BMI values than Caucasian populations.',
               ),
               const SizedBox(height: 12),
-              const _BmiRow(
+              const _BmiThresholdCard(
                 category: 'Underweight',
-                range: '< 18.5',
+                asianRange: '< 18.5',
+                globalRange: '< 18.5',
                 color: Colors.blue,
-                description: 'Increased nutritional risk; focus on caloric density.',
+                description:
+                    'Increased nutritional risk; focus on caloric density and nutrient-rich whole foods.',
               ),
-              const SizedBox(height: 6),
-              const _BmiRow(
-                category: 'Normal / Healthy (Asian)',
-                range: '18.5 – 22.9 (WHO: 18.5 – 24.9)',
+              const SizedBox(height: 8),
+              const _BmiThresholdCard(
+                category: 'Normal / Healthy',
+                asianRange: '18.5 – 22.9',
+                globalRange: '18.5 – 24.9',
                 color: Colors.green,
-                description: 'Optimal weight for lowest cardiometabolic risk.',
+                description:
+                    'Optimal weight threshold for lowest cardiometabolic and chronic disease risk.',
               ),
-              const SizedBox(height: 6),
-              const _BmiRow(
-                category: 'Overweight (Asian)',
-                range: '23.0 – 27.4 (WHO: 25.0 – 29.9)',
+              const SizedBox(height: 8),
+              const _BmiThresholdCard(
+                category: 'Overweight',
+                asianRange: '23.0 – 27.4',
+                globalRange: '25.0 – 29.9',
                 color: Colors.orange,
-                description: 'Moderate risk threshold; activity & portion adjustments advised.',
+                description:
+                    'Moderate risk threshold; activity & portion adjustments advised.',
               ),
-              const SizedBox(height: 6),
-              const _BmiRow(
-                category: 'Obese (Asian)',
-                range: '>= 27.5 (WHO: >= 30.0)',
+              const SizedBox(height: 8),
+              const _BmiThresholdCard(
+                category: 'Obese',
+                asianRange: '≥ 27.5',
+                globalRange: '≥ 30.0',
                 color: Colors.red,
-                description: 'High risk threshold; prioritized medical and dietary focus.',
+                description:
+                    'High risk threshold; prioritized medical and dietary focus advised.',
               ),
             ],
           ),
@@ -406,65 +414,104 @@ class _GuideParagraph extends StatelessWidget {
   }
 }
 
-class _BmiRow extends StatelessWidget {
+class _BmiThresholdCard extends StatelessWidget {
   final String category;
-  final String range;
+  final String asianRange;
+  final String globalRange;
   final Color color;
   final String description;
 
-  const _BmiRow({
+  const _BmiThresholdCard({
     required this.category,
-    required this.range,
+    required this.asianRange,
+    required this.globalRange,
     required this.color,
     required this.description,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withAlpha(15),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withAlpha(60)),
+        color: color.withValues(alpha: isDark ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  category,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      category,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: color,
-                      ),
-                    ),
-                    Text(
-                      range,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                Text(
-                  description,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                child: Text(
+                  'Asian: $asianRange',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white70 : const Color(0xFF44403C),
+                  ),
                 ),
-              ],
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Global (WHO): $globalRange',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white70 : const Color(0xFF44403C),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: 11,
+              color:
+                  isDark ? const Color(0xFF9CA3AF) : const Color(0xFF78716C),
             ),
           ),
         ],

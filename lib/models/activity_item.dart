@@ -11,6 +11,7 @@ enum ExerciseMode {
   static ExerciseMode fromKey(String? key) {
     if (key == null) return ExerciseMode.distance;
     final normalized = key.trim().toLowerCase();
+    if (normalized == 'distance & pace') return ExerciseMode.distance;
     for (final mode in ExerciseMode.values) {
       if (mode.name.toLowerCase() == normalized ||
           mode.label.toLowerCase() == normalized) {
@@ -153,12 +154,13 @@ class WorkoutCalculator {
   }
 
   /// Calorie Burn Formula for Strength:
-  /// `((6.0 * 3.5 * weight / 200) * Active Time) + ((1.5 * 3.5 * weight / 200) * Rest Time)`
+  /// `((activeMet * 3.5 * weight / 200) * Active Time) + ((1.5 * 3.5 * weight / 200) * Rest Time)`
   static double calculateStrengthCaloriesBurned({
     required int sets,
     required int reps,
     required int restSeconds,
     required double weightKg,
+    double activeMet = 6.0,
   }) {
     if (sets <= 0 || reps <= 0 || weightKg <= 0) return 0.0;
     final activeTime = calculateStrengthActiveTimeMinutes(
@@ -170,7 +172,8 @@ class WorkoutCalculator {
       restSeconds: restSeconds,
     );
 
-    final activeBurn = (6.0 * 3.5 * weightKg / 200.0) * activeTime;
+    final effectiveMet = activeMet > 0 ? activeMet : 6.0;
+    final activeBurn = (effectiveMet * 3.5 * weightKg / 200.0) * activeTime;
     final restBurn = (1.5 * 3.5 * weightKg / 200.0) * restTime;
     final total = activeBurn + restBurn;
     if (total.isNaN || total.isInfinite) return 0.0;

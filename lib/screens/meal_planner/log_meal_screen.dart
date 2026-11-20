@@ -86,7 +86,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           await ref.read(dailyLogProvider.notifier).loadTodayLogs();
         },
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
           children: [
             // ─── SEARCH BAR TRIGGER ───
             InkWell(
@@ -174,30 +174,51 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                     // 3 Clean Horizontal Progress Bars for Carbs, Protein, Fat
                     macroAsync.when(
                       data: (macro) {
+                        final isDark = theme.brightness == Brightness.dark;
+                        final carbsColor = isDark
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFFD97706);
+                        final proteinColor = isDark
+                            ? const Color(0xFFFF7E33)
+                            : const Color(0xFFEA580C);
+                        final fatColor = isDark
+                            ? const Color(0xFF38BDF8)
+                            : const Color(0xFF0284C7);
+
+                        final targetCarbsG = targetCalories > 0
+                            ? (targetCalories * (recCarbPct / 100.0)) / 4.0
+                            : 0.0;
+                        final targetProteinG = targetCalories > 0
+                            ? (targetCalories * (recProteinPct / 100.0)) / 4.0
+                            : 0.0;
+                        final targetFatG = targetCalories > 0
+                            ? (targetCalories * (recFatPct / 100.0)) / 9.0
+                            : 0.0;
+
                         return Column(
                           children: [
                             _MacroHorizontalBar(
                               label: 'Carbs',
-                              grams: macro.totalCarbsGrams,
-                              actualPct: macro.carbsPercent,
+                              eatenGrams: macro.totalCarbsGrams,
+                              targetGrams: targetCarbsG,
                               recPct: recCarbPct,
-                              color: const Color(0xFFFB923C),
+                              color: carbsColor,
                             ),
                             const SizedBox(height: 10),
                             _MacroHorizontalBar(
                               label: 'Protein',
-                              grams: macro.totalProteinGrams,
-                              actualPct: macro.proteinPercent,
+                              eatenGrams: macro.totalProteinGrams,
+                              targetGrams: targetProteinG,
                               recPct: recProteinPct,
-                              color: const Color(0xFF4ADE80),
+                              color: proteinColor,
                             ),
                             const SizedBox(height: 10),
                             _MacroHorizontalBar(
                               label: 'Fat',
-                              grams: macro.totalFatGrams,
-                              actualPct: macro.fatPercent,
+                              eatenGrams: macro.totalFatGrams,
+                              targetGrams: targetFatG,
                               recPct: recFatPct,
-                              color: const Color(0xFF38BDF8),
+                              color: fatColor,
                             ),
                           ],
                         );
@@ -263,15 +284,15 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
 
 class _MacroHorizontalBar extends StatelessWidget {
   final String label;
-  final double grams;
-  final double actualPct;
+  final double eatenGrams;
+  final double targetGrams;
   final int recPct;
   final Color color;
 
   const _MacroHorizontalBar({
     required this.label,
-    required this.grams,
-    required this.actualPct,
+    required this.eatenGrams,
+    required this.targetGrams,
     required this.recPct,
     required this.color,
   });
@@ -279,7 +300,8 @@ class _MacroHorizontalBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fraction = (actualPct / 100.0).clamp(0.0, 1.0);
+    final fraction =
+        targetGrams > 0 ? (eatenGrams / targetGrams).clamp(0.0, 1.0) : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,22 +322,20 @@ class _MacroHorizontalBar extends StatelessWidget {
                   Flexible(
                     child: Text(
                       label,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 13),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: color,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '(${grams.toStringAsFixed(1)}g)',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             Text(
-              '${actualPct.toStringAsFixed(0)}% vs $recPct% rec',
+              '${eatenGrams.toInt()} / ${targetGrams.toInt()} g ($recPct%)',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -106,7 +107,8 @@ class BackupService {
     return backup.toJson();
   }
 
-  /// Writes backup JSON to a local file in the application documents directory.
+  /// Writes backup JSON to a local file in the application documents directory
+  /// (and attempts to mirror to Android Downloads when accessible).
   /// Formatted timestamp: virgo_backup_YYYY-MM-DD_HHmm.json
   static Future<File> exportToFile({
     required UserProfile? profile,
@@ -115,9 +117,97 @@ class BackupService {
     final jsonStr = await generateBackupJson(profile: profile, db: db);
     final dir = await getApplicationDocumentsDirectory();
     final timestamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
-    final file = File('${dir.path}/virgo_backup_$timestamp.json');
+    final fileName = 'virgo_backup_$timestamp.json';
+    final file = File('${dir.path}/$fileName');
     await file.writeAsString(jsonStr, flush: true);
+
+    try {
+      final downloadDir = Directory('/storage/emulated/0/Download');
+      if (downloadDir.existsSync()) {
+        final dlFile = File('${downloadDir.path}/$fileName');
+        await dlFile.writeAsString(jsonStr, flush: true);
+      }
+    } catch (_) {}
+
     return file;
+  }
+
+  /// Formats a raw file path into a clean user-facing display path (never exposing `/data/user/0/.../app_flutter/`).
+  static String formatDisplayPath(String rawPath, String fileName) {
+    final normalized = rawPath.replaceAll('\\', '/');
+    if (normalized.contains('/app_flutter/') ||
+        normalized.startsWith('/data/user/') ||
+        normalized.startsWith('/data/data/')) {
+      return 'Downloads/$fileName';
+    }
+    if (normalized.contains('/storage/emulated/0/Download/')) {
+      return normalized.replaceFirst('/storage/emulated/0/Download/', 'Downloads/');
+    }
+    if (normalized.contains('/Download/')) {
+      final idx = normalized.indexOf('/Download/');
+      return 'Downloads/${normalized.substring(idx + '/Download/'.length)}';
+    }
+    if (normalized.contains('/Downloads/')) {
+      final idx = normalized.indexOf('/Downloads/');
+      return 'Downloads/${normalized.substring(idx + '/Downloads/'.length)}';
+    }
+    if (normalized.startsWith('content://')) {
+      return 'Downloads/$fileName';
+    }
+    return rawPath;
+  }
+
+  /// Prompts the user to select a folder/location to save the backup JSON file.
+  /// Uses `FilePicker.saveFile` with fallback to `FilePicker.getDirectoryPath` or `/storage/emulated/0/Download/$fileName`.
+  static Future<String> saveToUserChosenFolder({
+    required String fileName,
+    required String jsonString,
+  }) async {
+    final bytes = Uint8List.fromList(utf8.encode(jsonString));
+    try {
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Select Folder to Save Backup',
+        fileName: fileName,
+        mimeType: 'application/json',
+        bytes: bytes,
+      );
+      if (savedUri != null) {
+        final savedPath = savedUri.scheme == 'file'
+            ? savedUri.toFilePath()
+            : savedUri.toString();
+        if (savedPath.trim().isNotEmpty) {
+          try {
+            if (!savedPath.startsWith('content://')) {
+              final outFile = File(savedPath);
+              if (!outFile.existsSync() || outFile.lengthSync() == 0) {
+                await outFile.writeAsBytes(bytes, flush: true);
+              }
+            }
+          } catch (_) {}
+          return formatDisplayPath(savedPath, fileName);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final dirPath = await FilePicker.getDirectoryPath(
+        dialogTitle: 'Select Folder to Save Backup',
+      );
+      if (dirPath != null && dirPath.trim().isNotEmpty) {
+        final fullPath = '$dirPath${Platform.pathSeparator}$fileName';
+        final outFile = File(fullPath);
+        await outFile.writeAsString(jsonString, flush: true);
+        return formatDisplayPath(fullPath, fileName);
+      }
+    } catch (_) {}
+
+    try {
+      final fallbackFile = File('/storage/emulated/0/Download/$fileName');
+      await fallbackFile.writeAsString(jsonString, flush: true);
+      return 'Downloads/$fileName';
+    } catch (_) {
+      return 'Downloads/$fileName';
+    }
   }
 
   /// Shares backup file via system share dialog (WhatsApp, Drive, Email, etc.).

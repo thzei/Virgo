@@ -30,5 +30,5 @@ Never display raw equation names (`Henry Oxford`, `Mifflin-St Jeor`, `Katch-McAr
   - **Stamina Focus**: `55% Carbs / 20% Protein / 25% Fat` (Label: `Endurance Split`).
 
 ## 4. Database Invariants
-- Categories in `activities` must be strictly normalized to 4 values: `'Gym'`, `'Calisthenics'`, `'Cardio'`, `'Sports'`. Deduplicate by activity `name` on initialization.
-- Every food in `foods` must include `meal_Suitability` (`breakfast`, `lunch`, `snack`, `dinner`, `late_snack`) and `health_tier` (`1` = clean whole food, `2` = balanced everyday dish, `3` = indulgent treat). The Recommendation Engine must NEVER recommend `health_tier == 3` (such as Roti Telur, Teh Tarik, Pisang Goreng) as a goal recommendation.
+- Built-in categories in `activities` are `'Gym'`, `'Calisthenics'`, `'Cardio'`, `'Sports'`, and `'Yoga & Mobility'`, plus any custom categories added by the user. Deduplicate default activities by `name` on initialization.
+- Every food in `foods` must include explicit `food_category` (`'rice_noodles'`, `'protein_mains'`, `'snacks_fruits'`, `'drinks'`), `meal_slots`, and `health_tier` (`1` = clean whole food, `2` = balanced everyday dish, `3` = indulgent treat). The Recommendation Engine must NEVER recommend `health_tier == 3` as a goal recommendation.

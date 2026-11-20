@@ -26,13 +26,22 @@ class RecommendationEngine {
   /// Slot keywords to match authentic MyFCD and common items to their natural meal timing.
   static const Map<MealSlot, List<String>> _slotKeywords = {
     MealSlot.breakfast: [
+      'oats',
+      'oatmeal',
+      'egg',
+      'eggs',
+      'yogurt',
+      'congee',
+      'chapati',
+      'mihun',
       'mee hoon',
       'idli',
       'toast',
       'thosai',
+      'tosai',
+      'chee cheong fun',
       'dim sum',
-      'oatmeal',
-      'half-boiled eggs',
+      'protein shake',
       'kopi',
     ],
     MealSlot.lunch: [
@@ -116,7 +125,69 @@ class RecommendationEngine {
     'cham o ais',
     'barley',
     'rolled oats',
+    'chamomile',
+    'low-fat milk',
+    'protein shake',
+    'tau foo fah',
+    'guava',
+    'papaya',
   ];
+
+  /// Heavy lunch/dinner dishes that must never appear in Breakfast recommendations.
+  static const List<String> _breakfastExcludedHeavyDishes = [
+    'laksa',
+    'bak kut teh',
+    'chicken rice',
+    'nasi kandar',
+    'nasi kerabu',
+    'ayam percik',
+    'ikan bakar',
+    'ikan kembung',
+    'beef ginger',
+    'salmon',
+    'tom yum',
+    'kangkung',
+    'soto ayam',
+    'mee rebus',
+    'satay',
+  ];
+
+  static String _slotToken(MealSlot slot) {
+    switch (slot) {
+      case MealSlot.breakfast:
+        return 'breakfast';
+      case MealSlot.lunch:
+        return 'lunch';
+      case MealSlot.afternoonSnack:
+        return 'afternoon_snack';
+      case MealSlot.dinner:
+        return 'dinner';
+      case MealSlot.lateSnack:
+        return 'late_snack';
+    }
+  }
+
+  static bool _isHeavyBreakfastExclusion(String nameLower) {
+    return _breakfastExcludedHeavyDishes.any((kw) => nameLower.contains(kw));
+  }
+
+  static bool _isAppropriateForSlot(FoodItem food, MealSlot slot) {
+    final nameLower = food.name.toLowerCase();
+    if (slot == MealSlot.breakfast && _isHeavyBreakfastExclusion(nameLower)) {
+      return false;
+    }
+
+    final token = _slotToken(slot);
+    final slotTokens = food.mealSlots
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final keywords = _slotKeywords[slot] ?? const [];
+
+    return slotTokens.contains(token) ||
+        keywords.any((kw) => nameLower.contains(kw));
+  }
 
   /// Verifies that [food] satisfies all active user dietary preferences.
   /// If user requires 'halal', 'vegetarian', or 'lactose_free', the food MUST possess those tags.
@@ -144,11 +215,14 @@ class RecommendationEngine {
     required UserProfile profile,
     required MealSlot slot,
     required List<FoodItem> allFoods,
-    int limit = 5,
+    int limit = 8,
   }) {
-    // 1. Strictly filter out incompatible dietary items and indulgent/fried treats
+    // 1. Strictly filter out incompatible dietary items and indulgent/tier-3 treats
     final eligibleFoods = allFoods.where((food) {
       if (!matchesDietaryPreferences(food, profile.dietaryPreferences)) {
+        return false;
+      }
+      if (food.healthTier >= 3) {
         return false;
       }
       final nameLower = food.name.toLowerCase();
@@ -160,10 +234,16 @@ class RecommendationEngine {
         }
       }
 
+      // For Breakfast: never allow heavy lunch/dinner dishes
+      if (slot == MealSlot.breakfast && _isHeavyBreakfastExclusion(nameLower)) {
+        return false;
+      }
+
       // For Late Snack: strictly only recommend light recovery items < 200 kcal
       if (slot == MealSlot.lateSnack) {
         if (food.calories >= 200.0) return false;
-        final isRecoveryItem = _lateSnackRecoveryKeywords.any((kw) => nameLower.contains(kw));
+        final isRecoveryItem =
+            _lateSnackRecoveryKeywords.any((kw) => nameLower.contains(kw));
         if (!isRecoveryItem) return false;
       }
 
@@ -172,12 +252,25 @@ class RecommendationEngine {
 
     if (eligibleFoods.isEmpty) return const [];
 
+    final slotMatched = eligibleFoods
+        .where((food) => _isAppropriateForSlot(food, slot))
+        .toList();
+
+    // Fall back to eligibleFoods (already filtered for breakfast exclusions)
+    // only if 0 slot-tagged items exist (e.g., tiny mock unit test lists).
+    final candidates = slotMatched.isNotEmpty ? slotMatched : eligibleFoods;
+
     final keywords = _slotKeywords[slot] ?? const [];
 
-    // 2. Score eligible foods
-    final scoredFoods = eligibleFoods.map((food) {
+    // 2. Score candidate foods
+    final scoredFoods = candidates.map((food) {
       double score = 0.0;
       final foodNameLower = food.name.toLowerCase();
+
+      // Health tier preference: Tier 1 gets bonus over Tier 2
+      if (food.healthTier == 1) {
+        score += 20.0;
+      }
 
       // Meal slot affinity bonus
       final hasSlotAffinity = keywords.any((kw) => foodNameLower.contains(kw));

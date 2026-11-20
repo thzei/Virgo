@@ -59,6 +59,8 @@ class UserProfile {
     bool? isAthlete,
   }) : isAthlete = isAthlete ?? (calculationProfile == CalculationProfile.athlete);
 
+  double get palMultiplier => activityLevel.palMultiplier;
+
   UserProfile copyWith({
     Gender? gender,
     int? age,
@@ -165,6 +167,7 @@ class UserProfile {
           goal == other.goal &&
           bodyFatPercentage == other.bodyFatPercentage &&
           listEquals(dietaryPreferences, other.dietaryPreferences) &&
+          calculationProfile == other.calculationProfile &&
           isAthlete == other.isAthlete;
 
   @override
@@ -177,6 +180,7 @@ class UserProfile {
       goal.hashCode ^
       bodyFatPercentage.hashCode ^
       Object.hashAll(dietaryPreferences) ^
+      calculationProfile.hashCode ^
       isAthlete.hashCode;
 
   @override

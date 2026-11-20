@@ -23,9 +23,9 @@ enum AppThemeMode {
   String get label {
     switch (this) {
       case AppThemeMode.amoledDark:
-        return 'AMOLED Dark';
+        return 'Obsidian Dark';
       case AppThemeMode.cleanLight:
-        return 'Clean Light';
+        return 'Warm Light';
       case AppThemeMode.system:
         return 'System';
     }
@@ -55,6 +55,12 @@ class ThemeModeNotifier extends Notifier<AppThemeMode> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_kThemeModeKey, mode.index);
     } catch (_) {}
+  }
+
+  Future<void> toggleDarkLight(bool isCurrentlyDark) async {
+    final nextMode =
+        isCurrentlyDark ? AppThemeMode.cleanLight : AppThemeMode.amoledDark;
+    await setThemeMode(nextMode);
   }
 }
 

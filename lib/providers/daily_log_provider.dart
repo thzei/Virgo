@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../core/database/database_helper.dart';
+import '../models/activity.dart';
 import '../models/daily_log.dart';
 import '../models/food_item.dart';
 import '../models/meal_slot.dart';
@@ -134,6 +135,7 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
     double? weightLiftedKg,
     int? roundsCount,
     int? skipsCount,
+    String? programRoutineLabel,
   }) async {
     final log = DailyLog(
       date: _todayDate(),
@@ -142,6 +144,7 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
       name: name,
       quantityOrDuration: durationMinutes,
       calories: caloriesBurned,
+      mealSlot: programRoutineLabel,
       exerciseMode: exerciseMode,
       distanceKm: distanceKm,
       setsCount: setsCount,
@@ -173,6 +176,25 @@ final recentFoodsProvider = FutureProvider<List<FoodItem>>((ref) async {
 /// Provider exposing all foods from SQLite (seeded + custom).
 final allFoodsProvider = FutureProvider<List<FoodItem>>((ref) async {
   return await DatabaseHelper.instance.getAllFoods();
+});
+
+/// Provider exposing all activities from SQLite (seeded + custom).
+final activityProvider = FutureProvider<List<Activity>>((ref) async {
+  await DatabaseHelper.instance.seedDefaultData();
+  return await DatabaseHelper.instance.getAllActivities();
+});
+
+/// Provider exposing all distinct workout categories from SQLite.
+final activityCategoriesProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(activityProvider);
+  return await DatabaseHelper.instance.getDistinctActivityCategories();
+});
+
+/// Provider exposing all custom dietary tags from SQLite and SharedPreferences.
+final customDietaryTagsProvider =
+    FutureProvider<Map<String, String>>((ref) async {
+  ref.watch(allFoodsProvider);
+  return await DatabaseHelper.instance.getCustomDietaryTags();
 });
 
 /// Remaining Calories = Target - Consumed + Burned.

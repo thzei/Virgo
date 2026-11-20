@@ -10,6 +10,7 @@ import '../../models/user_profile.dart';
 import '../../models/weight_log.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/user_profile_provider.dart';
+import '../../core/widgets/glass_segmented_control.dart';
 
 enum SummaryTimeframe { day, week, month }
 
@@ -78,11 +79,21 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       final dayLogs = await db.getDailyLogsByDate(dayStr);
       final daySummary = await db.getDailySummary(dayStr);
 
-      // 2. Week view data
-      final summaries = await db.getSummariesForLastDays(7, _selectedWeekEnd);
-      final weekStart = _selectedWeekEnd.subtract(const Duration(days: 6));
+      // 2. Week view data - Ensure default week range always includes DateTime.now()
+      final now = DateTime.now();
+      DateTime queryEnd = _selectedWeekEnd;
+      final isCurrentWeek = (now.difference(_selectedWeekEnd).inDays.abs() < 7) &&
+          (_selectedWeekEnd.isAfter(now) ||
+              (_selectedWeekEnd.year == now.year &&
+                  _selectedWeekEnd.month == now.month &&
+                  _selectedWeekEnd.day == now.day));
+      if (isCurrentWeek) {
+        queryEnd = now;
+      }
+      final summaries = await db.getSummariesForLastDays(7, queryEnd);
+      final weekStart = queryEnd.subtract(const Duration(days: 6));
       final weekStartStr = DateFormat('yyyy-MM-dd').format(weekStart);
-      final weekEndStr = DateFormat('yyyy-MM-dd').format(_selectedWeekEnd);
+      final weekEndStr = DateFormat('yyyy-MM-dd').format(queryEnd);
       final macros =
           await db.getMacroSummaryBetweenDates(weekStartStr, weekEndStr);
       final weekLogs =
@@ -333,6 +344,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.initialSummaries == null) {
+      ref.listen(dailyLogProvider, (prev, next) {
+        _loadData();
+      });
+    }
+
     final profileAsync = ref.watch(userProfileProvider);
     final profile = profileAsync.value;
     final targetCalories = ref.watch(targetCaloriesProvider);
@@ -352,32 +369,30 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       ),
       body: Column(
         children: [
-          // ─── TOP TIMEFRAME SELECTOR: Day | Week | Month ───
+          // ─── TOP TIMEFRAME SELECTOR: Day | Week | Month (Liquid Glass Segmented Control) ───
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: SegmentedButton<SummaryTimeframe>(
-              showSelectedIcon: false,
+            child: LiquidGlassSegmentedControl<SummaryTimeframe>(
+              selectedValue: _timeframe,
               segments: const [
-                ButtonSegment(
+                GlassSegment(
                   value: SummaryTimeframe.day,
-                  label: Text('Day'),
-                  icon: Icon(Icons.calendar_view_day, size: 16),
+                  label: 'Day',
                 ),
-                ButtonSegment(
+                GlassSegment(
                   value: SummaryTimeframe.week,
-                  label: Text('Week'),
-                  icon: Icon(Icons.calendar_view_week, size: 16),
+                  label: 'Week',
                 ),
-                ButtonSegment(
+                GlassSegment(
                   value: SummaryTimeframe.month,
-                  label: Text('Month'),
-                  icon: Icon(Icons.calendar_view_month, size: 16),
+                  label: 'Month',
                 ),
               ],
-              selected: {_timeframe},
-              onSelectionChanged: (v) {
-                setState(() => _timeframe = v.first);
-                _loadData();
+              onValueChanged: (timeframe) {
+                if (_timeframe != timeframe) {
+                  setState(() => _timeframe = timeframe);
+                  _loadData();
+                }
               },
             ),
           ),
@@ -435,12 +450,21 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     );
   }
 
+
+
   // ─────────────────────────────────────────────────
   // DAY VIEW: Horizontal 7-Day Strip + Logs with Delete
   // ─────────────────────────────────────────────────
 
   Widget _buildDayView(double targetCalories) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final targetColor =
+        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final eatenColor =
+        isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
+    final burnedColor =
+        isDark ? const Color(0xFFFF5A5F) : const Color(0xFFE11D48);
 
     final foodLogs = _dayLogs.where((l) => l.isFood).toList();
     final actLogs = _dayLogs.where((l) => l.isActivity).toList();
@@ -450,7 +474,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final net = eaten - burned;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
       children: [
         // Horizontal 7-Day Strip centered on selectedDate
         _HorizontalDateStrip(
@@ -485,15 +509,15 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF4ADE80).withAlpha(25),
+                        color: targetColor.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         'Target: ${targetCalories.toStringAsFixed(0)} kcal',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF16A34A),
+                          color: targetColor,
                         ),
                       ),
                     ),
@@ -506,23 +530,21 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       child: _StatItem(
                         label: 'Eaten',
                         value: '${eaten.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFFFB923C),
+                        color: eatenColor,
                       ),
                     ),
                     Expanded(
                       child: _StatItem(
                         label: 'Burned',
                         value: '${burned.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFF38BDF8),
+                        color: burnedColor,
                       ),
                     ),
                     Expanded(
                       child: _StatItem(
                         label: 'Net Total',
                         value: '${net.toStringAsFixed(0)} kcal',
-                        color: net <= targetCalories
-                            ? const Color(0xFF16A34A)
-                            : Colors.orange.shade800,
+                        color: net <= targetCalories ? targetColor : eatenColor,
                       ),
                     ),
                   ],
@@ -572,9 +594,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   borderRadius: BorderRadius.circular(12)),
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFFB923C).withAlpha(40),
-                  child: const Icon(Icons.restaurant,
-                      color: Color(0xFFFB923C), size: 18),
+                  backgroundColor: eatenColor.withValues(alpha: 0.16),
+                  child: Icon(Icons.restaurant_rounded,
+                      color: eatenColor, size: 18),
                 ),
                 title: Text(
                   log.name,
@@ -628,6 +650,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           )
         else
           ...actLogs.map((log) {
+            final cleanName = log.name.replaceFirst(
+              RegExp(r'^\[Day\s+\d+\]\s*'),
+              '',
+            );
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
               elevation: 1,
@@ -635,12 +661,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   borderRadius: BorderRadius.circular(12)),
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFF38BDF8).withAlpha(40),
-                  child: const Icon(Icons.fitness_center,
-                      color: Color(0xFF38BDF8), size: 18),
+                  backgroundColor: burnedColor.withValues(alpha: 0.16),
+                  child: Icon(Icons.local_fire_department_rounded,
+                      color: burnedColor, size: 18),
                 ),
                 title: Text(
-                  log.name,
+                  cleanName,
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 14),
                   maxLines: 1,
@@ -673,7 +699,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     UserProfile? profile,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
       children: [
         // 7-Day Calorie Balance Chart (Samsung Health & Mi Fitness polish)
         _WeeklyCalorieCard(
@@ -736,7 +762,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         DateTime(_selectedMonth.year, _selectedMonth.month, 1).weekday; // 1=Mon, 7=Sun
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
       children: [
         // Monthly Calendar Grid Card
         Card(
@@ -887,12 +913,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: const [
                     _ChartLegend(
-                      color: Color(0xFF4ADE80),
+                      color: Color(0xFFF59E0B),
                       label: 'Nutrition Logged',
                     ),
                     SizedBox(width: 16),
                     _ChartLegend(
-                      color: Color(0xFFFB923C),
+                      color: Color(0xFFFF5A5F),
                       label: 'Workout Burned',
                     ),
                   ],
@@ -926,28 +952,28 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       child: _StatItem(
                         label: 'Consumed',
                         value: '${monthEaten.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFFFB923C),
+                        color: const Color(0xFFF59E0B),
                       ),
                     ),
                     Expanded(
                       child: _StatItem(
                         label: 'Burned',
                         value: '${monthBurned.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFF38BDF8),
+                        color: const Color(0xFFFF5A5F),
                       ),
                     ),
                     Expanded(
                       child: _StatItem(
                         label: 'Active Days',
                         value: '$activeDays days',
-                        color: const Color(0xFF16A34A),
+                        color: const Color(0xFF34D399),
                       ),
                     ),
                     Expanded(
                       child: _StatItem(
                         label: 'Workouts',
                         value: '$workoutDays days',
-                        color: const Color(0xFF0284C7),
+                        color: const Color(0xFFFF5A5F),
                       ),
                     ),
                   ],
@@ -1169,17 +1195,17 @@ class _WeeklyCalorieCard extends StatelessWidget {
             Row(
               children: const [
                 _ChartLegend(
-                  color: Color(0xFF4ADE80),
+                  color: Color(0xFF34D399),
                   label: 'Eaten (Target)',
                 ),
                 SizedBox(width: 12),
                 _ChartLegend(
-                  color: Color(0xFFFB923C),
+                  color: Color(0xFFF59E0B),
                   label: 'Eaten (Surplus)',
                 ),
                 SizedBox(width: 12),
                 _ChartLegend(
-                  color: Color(0xFF38BDF8),
+                  color: Color(0xFFFF5A5F),
                   label: 'Burned',
                 ),
               ],
@@ -1225,15 +1251,15 @@ class _WeeklyCalorieCard extends StatelessWidget {
                     label: 'Avg Net Intake',
                     value: '${avgNet.toStringAsFixed(0)} kcal',
                     color: avgNet <= dailyTarget
-                        ? const Color(0xFF16A34A)
-                        : Colors.orange.shade800,
+                        ? const Color(0xFF34D399)
+                        : const Color(0xFFF59E0B),
                   ),
                 ),
                 Expanded(
                   child: _StatItem(
                     label: 'Workout Burn',
                     value: '${totalBurned.toStringAsFixed(0)} kcal',
-                    color: const Color(0xFF0284C7),
+                    color: const Color(0xFFFF5A5F),
                   ),
                 ),
                 if (workoutMinutes > 0)
@@ -1241,7 +1267,7 @@ class _WeeklyCalorieCard extends StatelessWidget {
                     child: _StatItem(
                       label: 'Active Mins',
                       value: '${workoutMinutes.toStringAsFixed(0)}m',
-                      color: const Color(0xFF38BDF8),
+                      color: const Color(0xFFFBBF24),
                     ),
                   )
                 else
@@ -1249,7 +1275,7 @@ class _WeeklyCalorieCard extends StatelessWidget {
                     child: _StatItem(
                       label: 'Total Eaten',
                       value: '${totalEaten.toStringAsFixed(0)} kcal',
-                      color: Colors.orange.shade800,
+                      color: const Color(0xFFF59E0B),
                     ),
                   ),
               ],
@@ -1332,7 +1358,7 @@ class _SamsungHealthBarColumn extends StatelessWidget {
         math.max(burnedFraction * barMaxHeight, burned > 0 ? 8.0 : 4.0);
     final burnedColor = burned <= 0
         ? colorScheme.surfaceContainerHighest
-        : const Color(0xFF38BDF8);
+        : const Color(0xFFFF5A5F);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -1567,28 +1593,47 @@ class _MacroAdherenceCard extends StatelessWidget {
                 ),
               )
             else ...[
-              _MacroBarRow(
-                label: 'Carbohydrates',
-                actualGrams: macroSummary.totalCarbsGrams,
-                actualPct: macroSummary.carbsPercent,
-                targetPct: targetCarbPct,
-                color: const Color(0xFFFB923C),
-              ),
-              const SizedBox(height: 12),
-              _MacroBarRow(
-                label: 'Protein',
-                actualGrams: macroSummary.totalProteinGrams,
-                actualPct: macroSummary.proteinPercent,
-                targetPct: targetProteinPct,
-                color: const Color(0xFF4ADE80),
-              ),
-              const SizedBox(height: 12),
-              _MacroBarRow(
-                label: 'Fat',
-                actualGrams: macroSummary.totalFatGrams,
-                actualPct: macroSummary.fatPercent,
-                targetPct: targetFatPct,
-                color: const Color(0xFF38BDF8),
+              Builder(
+                builder: (context) {
+                  final isDark = theme.brightness == Brightness.dark;
+                  final carbsColor = isDark
+                      ? const Color(0xFFFBBF24)
+                      : const Color(0xFFD97706);
+                  final proteinColor = isDark
+                      ? const Color(0xFFFF7E33)
+                      : const Color(0xFFEA580C);
+                  final fatColor = isDark
+                      ? const Color(0xFF38BDF8)
+                      : const Color(0xFF0284C7);
+
+                  return Column(
+                    children: [
+                      _MacroBarRow(
+                        label: 'Carbohydrates',
+                        actualGrams: macroSummary.totalCarbsGrams,
+                        actualPct: macroSummary.carbsPercent,
+                        targetPct: targetCarbPct,
+                        color: carbsColor,
+                      ),
+                      const SizedBox(height: 12),
+                      _MacroBarRow(
+                        label: 'Protein',
+                        actualGrams: macroSummary.totalProteinGrams,
+                        actualPct: macroSummary.proteinPercent,
+                        targetPct: targetProteinPct,
+                        color: proteinColor,
+                      ),
+                      const SizedBox(height: 12),
+                      _MacroBarRow(
+                        label: 'Fat',
+                        actualGrams: macroSummary.totalFatGrams,
+                        actualPct: macroSummary.fatPercent,
+                        targetPct: targetFatPct,
+                        color: fatColor,
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ],

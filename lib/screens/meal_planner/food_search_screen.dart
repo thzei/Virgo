@@ -1,9 +1,12 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/utils/recommendation_engine.dart';
+import '../../core/widgets/glass_card.dart';
 import '../../models/food_item.dart';
 import '../../models/meal_slot.dart';
+import '../../models/user_profile.dart';
 import '../../providers/daily_log_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import 'add_custom_food_dialog.dart';
@@ -31,8 +34,15 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     'Drinks',
   ];
 
+  static const Set<String> _kBuiltInDietaryTags = {
+    'halal',
+    'vegetarian',
+    'lactose_free',
+  };
+
   final _searchController = TextEditingController();
   final Set<String> _selectedDietaryFilters = {};
+  Map<String, String> _customDietaryTags = {};
   String _selectedCategory = 'Recommended';
   List<FoodItem> _foods = [];
   bool _isLoading = true;
@@ -47,8 +57,21 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
           _selectedDietaryFilters.addAll(profile.dietaryPreferences);
         });
       }
+      _loadCustomDietaryTags();
       _fetchFoods();
     });
+  }
+
+  Future<void> _loadCustomDietaryTags() async {
+    final customTags = await DatabaseHelper.instance.getCustomDietaryTags();
+    if (mounted) {
+      setState(() {
+        _customDietaryTags = Map<String, String>.fromEntries(
+          customTags.entries
+              .where((e) => !_kBuiltInDietaryTags.contains(e.key)),
+        );
+      });
+    }
   }
 
   @override
@@ -75,139 +98,68 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     }
   }
 
-  bool _isDrink(FoodItem food) {
-    final nameLower = food.name.toLowerCase();
-    final portion = food.portionSize.toLowerCase();
-    return nameLower.contains('tea') ||
-        nameLower.contains('teh') ||
-        nameLower.contains('kopi') ||
-        nameLower.contains('coffee') ||
-        nameLower.contains('soya') ||
-        nameLower.contains('soy milk') ||
-        nameLower.contains('barley') ||
-        nameLower.contains('juice') ||
-        nameLower.contains('jus') ||
-        nameLower.contains('water') ||
-        nameLower.contains('ais') ||
-        nameLower.contains('cham') ||
-        nameLower.contains('drink') ||
-        portion.contains('ml') ||
-        portion.contains('cup') ||
-        portion.contains('glass') ||
-        portion.contains('mug');
+  List<FoodItem> _computeDisplayedFoods(UserProfile? profile) {
+    if (_selectedCategory == 'Recommended') {
+      final effectiveProfile = (profile ??
+              const UserProfile(
+                gender: Gender.male,
+                age: 28,
+                heightCm: 170.0,
+                weightKg: 70.0,
+              ))
+          .copyWith(
+        dietaryPreferences: _selectedDietaryFilters.toList(growable: false),
+      );
+      return RecommendationEngine.recommendFoodsForSlot(
+        profile: effectiveProfile,
+        slot: widget.mealSlot,
+        allFoods: _foods,
+        limit: 8,
+      );
+    }
+
+    return _foods.where((food) {
+      switch (_selectedCategory) {
+        case 'All Foods':
+          return true;
+        case 'Rice & Noodles':
+          return food.foodCategory == 'rice_noodles';
+        case 'Protein & Mains':
+          return food.foodCategory == 'protein_mains';
+        case 'Snacks & Fruits':
+          return food.foodCategory == 'snacks_fruits';
+        case 'Drinks':
+          return food.foodCategory == 'drinks';
+        default:
+          return true;
+      }
+    }).toList();
   }
 
-  bool _isRiceOrNoodles(FoodItem food) {
-    if (_isDrink(food)) return false;
-    final nameLower = food.name.toLowerCase();
-    return nameLower.contains('rice') ||
-        nameLower.contains('nasi') ||
-        nameLower.contains('mee') ||
-        nameLower.contains('kuey teow') ||
-        nameLower.contains('kway teow') ||
-        nameLower.contains('bihun') ||
-        nameLower.contains('bee hoon') ||
-        nameLower.contains('vermicelli') ||
-        nameLower.contains('noodles') ||
-        nameLower.contains('laksa') ||
-        nameLower.contains('porridge') ||
-        nameLower.contains('bubur') ||
-        nameLower.contains('pasta') ||
-        nameLower.contains('spaghetti');
-  }
-
-  bool _isProteinOrMains(FoodItem food) {
-    if (_isDrink(food) || _isRiceOrNoodles(food)) return false;
-    final nameLower = food.name.toLowerCase();
-    return food.protein >= 8.0 ||
-        nameLower.contains('chicken') ||
-        nameLower.contains('ayam') ||
-        nameLower.contains('fish') ||
-        nameLower.contains('ikan') ||
-        nameLower.contains('beef') ||
-        nameLower.contains('daging') ||
-        nameLower.contains('mutton') ||
-        nameLower.contains('kambing') ||
-        nameLower.contains('egg') ||
-        nameLower.contains('telur') ||
-        nameLower.contains('tofu') ||
-        nameLower.contains('tauhu') ||
-        nameLower.contains('tempeh') ||
-        nameLower.contains('dhal') ||
-        nameLower.contains('curry') ||
-        nameLower.contains('soup') ||
-        nameLower.contains('soto') ||
-        nameLower.contains('yong tau foo') ||
-        nameLower.contains('thali') ||
-        nameLower.contains('bak kut teh');
-  }
-
-  bool _isSnackOrFruit(FoodItem food) {
-    if (_isDrink(food) || _isRiceOrNoodles(food)) return false;
-    final nameLower = food.name.toLowerCase();
-    return nameLower.contains('banana') ||
-        nameLower.contains('pisang') ||
-        nameLower.contains('apple') ||
-        nameLower.contains('epal') ||
-        nameLower.contains('papaya') ||
-        nameLower.contains('betik') ||
-        nameLower.contains('guava') ||
-        nameLower.contains('jambu') ||
-        nameLower.contains('fruit') ||
-        nameLower.contains('buah') ||
-        nameLower.contains('toast') ||
-        nameLower.contains('roti') ||
-        nameLower.contains('thosai') ||
-        nameLower.contains('tosai') ||
-        nameLower.contains('idli') ||
-        nameLower.contains('pau') ||
-        nameLower.contains('karipap') ||
-        nameLower.contains('puff') ||
-        nameLower.contains('kuih') ||
-        nameLower.contains('popiah') ||
-        nameLower.contains('keropok') ||
-        nameLower.contains('tau foo fah') ||
-        nameLower.contains('almond') ||
-        nameLower.contains('nut') ||
-        nameLower.contains('peanut') ||
-        nameLower.contains('yogurt') ||
-        nameLower.contains('snack') ||
-        food.calories < 250.0;
-  }
-
-  bool _matchesCategory(FoodItem food) {
-    final profile = ref.watch(userProfileProvider).value;
-    switch (_selectedCategory) {
-      case 'All Foods':
-        return true;
-      case 'Drinks':
-        return _isDrink(food);
-      case 'Rice & Noodles':
-        return _isRiceOrNoodles(food);
-      case 'Protein & Mains':
-        return _isProteinOrMains(food);
-      case 'Snacks & Fruits':
-        return _isSnackOrFruit(food);
+  IconData _iconForFoodCategory(String category) {
+    switch (category) {
       case 'Recommended':
+        return Icons.auto_awesome_rounded;
+      case 'All Foods':
+        return Icons.grid_view_rounded;
+      case 'Rice & Noodles':
+        return Icons.ramen_dining_rounded;
+      case 'Protein & Mains':
+        return Icons.egg_alt_rounded;
+      case 'Snacks & Fruits':
+        return Icons.apple_rounded;
+      case 'Drinks':
+        return Icons.local_cafe_rounded;
       default:
-        if (profile != null) {
-          final recs = RecommendationEngine.recommendFoodsForSlot(
-            profile: profile,
-            slot: widget.mealSlot,
-            allFoods: _foods,
-            limit: 50,
-          );
-          if (recs.isNotEmpty) {
-            return recs.any((r) => r.id == food.id || r.name == food.name);
-          }
-        }
-        return true;
+        return Icons.restaurant_rounded;
     }
   }
 
   void _onFoodTapped(FoodItem food) {
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => PortionMultiplierDialog(
         food: food,
         mealSlot: widget.mealSlot,
@@ -216,12 +168,20 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
   }
 
   Future<void> _openAddCustomFood() async {
-    final newFood = await showDialog<FoodItem?>(
+    final newFood = await showModalBottomSheet<FoodItem?>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => const AddCustomFoodDialog(),
     );
 
+    if (!mounted) return;
+    await _loadCustomDietaryTags();
+    ref.invalidate(customDietaryTagsProvider);
+
     if (newFood != null && mounted) {
+      ref.invalidate(allFoodsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Added "${newFood.name}" to custom foods')),
       );
@@ -234,13 +194,19 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final recentFoodsAsync = ref.watch(recentFoodsProvider);
-    final allFoodsAsync = ref.watch(allFoodsProvider);
     final profile = ref.watch(userProfileProvider).value;
-    final displayedFoods = _foods.where(_matchesCategory).toList();
+    final displayedFoods = _computeDisplayedFoods(profile);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Add to ${widget.mealSlot.label}'),
+        title: Text(
+          widget.mealSlot == MealSlot.lateSnack
+              ? 'Log Late Snack'
+              : 'Add to ${widget.mealSlot.label}',
+          style: const TextStyle(fontSize: 18),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12.0),
@@ -286,7 +252,13 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                   vertical: 12,
                 ),
               ),
-              onChanged: (_) => _fetchFoods(),
+              onChanged: (value) {
+                if (value.trim().isNotEmpty &&
+                    _selectedCategory == 'Recommended') {
+                  setState(() => _selectedCategory = 'All Foods');
+                }
+                _fetchFoods();
+              },
             ),
           ),
 
@@ -301,6 +273,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                     padding: const EdgeInsets.only(right: 8.0),
                     child: FilterChip(
                       showCheckmark: false,
+                      avatar: Icon(_iconForFoodCategory(cat), size: 16),
                       label: Text(cat),
                       selected: _selectedCategory == cat,
                       onSelected: (bool selected) {
@@ -340,67 +313,17 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                   selected: _selectedDietaryFilters,
                   onToggled: _fetchFoods,
                 ),
+                for (final customEntry in _customDietaryTags.entries) ...[
+                  const SizedBox(width: 8),
+                  _FilterChipWidget(
+                    label: customEntry.value,
+                    tag: customEntry.key,
+                    selected: _selectedDietaryFilters,
+                    onToggled: _fetchFoods,
+                  ),
+                ],
               ],
             ),
-          ),
-
-          // ─── RECOMMENDED FOR YOUR GOAL CHIPS ───
-          allFoodsAsync.when(
-            data: (allFoods) {
-              if (profile == null) return const SizedBox.shrink();
-              final recs = RecommendationEngine.recommendFoodsForSlot(
-                profile: profile,
-                slot: widget.mealSlot,
-                allFoods: allFoods,
-                limit: 5,
-              );
-              if (recs.isEmpty) return const SizedBox.shrink();
-
-              return Container(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.auto_awesome, size: 15, color: colorScheme.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Recommended for Your Goal',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: recs.map((rec) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: ActionChip(
-                              avatar: const Icon(Icons.add, size: 14),
-                              label: Text(
-                                '${rec.name} (${rec.calories.toStringAsFixed(0)} kcal)',
-                                style: const TextStyle(fontSize: 12),
-                                maxLines: 1,
-                                softWrap: false,
-                              ),
-                              onPressed: () => _onFoodTapped(rec),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-            loading: () => const SizedBox.shrink(),
-            error: (_, _) => const SizedBox.shrink(),
           ),
 
           // ─── RECENT FOODS CHIPS ───
@@ -719,168 +642,398 @@ class _PortionMultiplierDialogState
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
-    return AlertDialog(
-      title: Text(food.name),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Base Portion: ${food.portionSize}',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
+    final calColor =
+        isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
+    final proteinColor =
+        isDark ? const Color(0xFFFF7E33) : const Color(0xFFEA580C);
+    final carbsColor =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final fatColor =
+        isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
 
-            // Meal Slot Dropdown / Selector
-            Row(
-              children: [
-                const Text(
-                  'Meal Slot:',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(width: 12),
-                DropdownButton<MealSlot>(
-                  value: _slot,
-                  isDense: true,
-                  items: MealSlot.values.map((s) {
-                    return DropdownMenuItem(
-                      value: s,
-                      child: Text(s.label),
-                    );
-                  }).toList(),
-                  onChanged: (newSlot) {
-                    if (newSlot != null) {
-                      setState(() => _slot = newSlot);
-                    }
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+    const servingPresets = [0.5, 1.0, 1.5, 2.0];
 
-            // Servings Quick Selection Chips
-            const Text(
-              'Select Servings:',
-              style: TextStyle(fontWeight: FontWeight.w600),
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+          child: CustomPaint(
+            foregroundPainter: SpecularRimPainter(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              isDark: isDark,
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [0.5, 1.0, 1.5, 2.0].map((s) {
-                final isSelected = (_servings - s).abs() < 0.05;
-                return ChoiceChip(
-                  showCheckmark: false,
-                  label: Text('${s}x'),
-                  selected: isSelected,
-                  onSelected: (bool sel) {
-                    if (sel) setState(() => _servings = s);
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-
-            // Stepper
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.remove),
-                  onPressed: _servings > 0.25
-                      ? () => setState(() => _servings =
-                          double.parse((_servings - 0.25).toStringAsFixed(2)))
-                      : null,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Text(
-                    '${_servings}x',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.add),
-                  onPressed: _servings < 10.0
-                      ? () => setState(() => _servings =
-                          double.parse((_servings + 0.25).toStringAsFixed(2)))
-                      : null,
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-
-            // Macro summary for selected portion
-            Container(
-              padding: const EdgeInsets.all(12),
+            child: Container(
               decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+                color: isDark
+                    ? const Color(0xFF1E2230).withValues(alpha: 0.94)
+                    : const Color(0xFFFAF8F5).withValues(alpha: 0.96),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset + 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Total Calories:',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        '${totalCalories.toStringAsFixed(0)} kcal',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
-                          fontSize: 16,
+                      // Drag handle
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: colorScheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
+                      const SizedBox(height: 16),
+
+                      // Top Header: Food Name, Base Portion subtitle, and top-right meal slot pill
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  food.name,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Base Portion: ${food.portionSize}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CustomPaint(
+                            foregroundPainter: SpecularRimPainter(
+                              borderRadius: BorderRadius.circular(14),
+                              isDark: isDark,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.primary
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<MealSlot>(
+                                  value: _slot,
+                                  isDense: true,
+                                  icon: Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 16,
+                                    color: colorScheme.primary,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.primary,
+                                  ),
+                                  items: MealSlot.values.map((s) {
+                                    return DropdownMenuItem(
+                                      value: s,
+                                      child: Text(s.label),
+                                    );
+                                  }).toList(),
+                                  onChanged: (newSlot) {
+                                    if (newSlot != null) {
+                                      setState(() => _slot = newSlot);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Live 4-Column Macro Summary Card
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _LiveMacroColumn(
+                                label: 'Calories',
+                                value: '${totalCalories.toStringAsFixed(0)} kcal',
+                                color: calColor,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 36,
+                              color: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.35),
+                            ),
+                            Expanded(
+                              child: _LiveMacroColumn(
+                                label: 'Protein',
+                                value: '${totalProtein.toStringAsFixed(1)} g',
+                                color: proteinColor,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 36,
+                              color: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.35),
+                            ),
+                            Expanded(
+                              child: _LiveMacroColumn(
+                                label: 'Carbs',
+                                value: '${totalCarbs.toStringAsFixed(1)} g',
+                                color: carbsColor,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 36,
+                              color: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.35),
+                            ),
+                            Expanded(
+                              child: _LiveMacroColumn(
+                                label: 'Fat',
+                                value: '${totalFat.toStringAsFixed(1)} g',
+                                color: fatColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Servings Quick Selection Chips (4-column Row, Expanded children)
+                      const Text(
+                        'Select Servings:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          for (int i = 0; i < servingPresets.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: Builder(
+                                builder: (context) {
+                                  final s = servingPresets[i];
+                                  final isSelected =
+                                      (_servings - s).abs() < 0.05;
+                                  return Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () =>
+                                          setState(() => _servings = s),
+                                      child: CustomPaint(
+                                        foregroundPainter: SpecularRimPainter(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          isDark: isDark,
+                                          strokeWidth: isSelected ? 1.2 : 0.9,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? colorScheme.primary
+                                                    .withValues(alpha: 0.18)
+                                                : colorScheme
+                                                    .surfaceContainerHighest
+                                                    .withValues(alpha: 0.50),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            '${s}x',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.bold
+                                                  : FontWeight.w500,
+                                              color: isSelected
+                                                  ? colorScheme.primary
+                                                  : colorScheme
+                                                      .onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Stepper: [-] 1.0x [+]
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton.filledTonal(
+                            icon: const Icon(Icons.remove),
+                            onPressed: _servings > 0.25
+                                ? () => setState(() => _servings = double.parse(
+                                    (_servings - 0.25).toStringAsFixed(2)))
+                                : null,
+                          ),
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 20.0),
+                            child: Text(
+                              '${_servings}x',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          IconButton.filledTonal(
+                            icon: const Icon(Icons.add),
+                            onPressed: _servings < 10.0
+                                ? () => setState(() => _servings = double.parse(
+                                    (_servings + 0.25).toStringAsFixed(2)))
+                                : null,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Equal-width Cancel | Log Meal buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              icon: const Icon(Icons.check, size: 18),
+                              label: const Text('Log Meal'),
+                              onPressed: () async {
+                                await ref
+                                    .read(dailyLogProvider.notifier)
+                                    .addFoodLog(
+                                      itemId: food.id,
+                                      name: food.name,
+                                      quantity: _servings,
+                                      calories: double.parse(
+                                        totalCalories.toStringAsFixed(1),
+                                      ),
+                                      mealSlot: _slot,
+                                    );
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Logged ${_servings}x ${food.name} for ${_slot.label} (${totalCalories.toStringAsFixed(0)} kcal)',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      Text('P: ${totalProtein.toStringAsFixed(1)}g'),
-                      Text('C: ${totalCarbs.toStringAsFixed(1)}g'),
-                      Text('F: ${totalFat.toStringAsFixed(1)}g'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton.icon(
-          icon: const Icon(Icons.check),
-          label: const Text('Log Meal'),
-          onPressed: () async {
-            await ref.read(dailyLogProvider.notifier).addFoodLog(
-                  itemId: food.id,
-                  name: food.name,
-                  quantity: _servings,
-                  calories: double.parse(totalCalories.toStringAsFixed(1)),
-                  mealSlot: _slot,
-                );
-            if (context.mounted) {
-              Navigator.of(context).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Logged ${_servings}x ${food.name} for ${_slot.label} (${totalCalories.toStringAsFixed(0)} kcal)',
                   ),
                 ),
-              );
-            }
-          },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveMacroColumn extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _LiveMacroColumn({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            color: colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

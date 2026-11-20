@@ -180,7 +180,7 @@ void main() {
       expect(find.text('Serving Size Description *'), findsOneWidget);
       expect(find.text('Calories (kcal) *'), findsOneWidget);
       expect(find.text('Protein (g) *'), findsOneWidget);
-      expect(find.text('Carbs (g) *'), findsOneWidget);
+      expect(find.text('Carbohydrates (g) *'), findsOneWidget);
       expect(find.text('Fat (g) *'), findsOneWidget);
       expect(find.text('Halal'), findsOneWidget);
       expect(find.text('Vegetarian'), findsOneWidget);

@@ -14,6 +14,8 @@ import '../../providers/daily_log_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/glass_segmented_control.dart';
 import 'health_guide_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -136,6 +138,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void _showExportSuccessModal(File file) {
     final fileName = file.path.split(Platform.pathSeparator).last;
     final fileSizeKb = (file.lengthSync() / 1024).toStringAsFixed(1);
+    String savedDisplayPath = BackupService.formatDisplayPath(file.path, fileName);
 
     showModalBottomSheet<void>(
       context: context,
@@ -143,115 +146,151 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Row(
-                children: [
-                  Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 28),
-                  SizedBox(width: 10),
-                  Text(
-                    'Backup Saved Successfully',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest
-                      .withAlpha(90),
-                  borderRadius: BorderRadius.circular(12),
-                ),
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final bottomInset = MediaQuery.of(ctx).viewPadding.bottom;
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset + 16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      fileName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Size: $fileSizeKb KB',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color:
-                            Theme.of(context).colorScheme.onSurfaceVariant,
+                    const SizedBox(height: 16),
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle,
+                          color: Color(0xFF4ADE80),
+                          size: 28,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Backup Saved Successfully',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withAlpha(90),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            fileName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Size: $fileSizeKb KB',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Saved to:\n$savedDisplayPath',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Saved to:\n${file.path}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        color:
-                            Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            icon: const Icon(
+                              Icons.folder_open_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('Choose Folder / Save'),
+                            onPressed: () async {
+                              final jsonStr = await file.readAsString();
+                              final chosenPath =
+                                  await BackupService.saveToUserChosenFolder(
+                                fileName: fileName,
+                                jsonString: jsonStr,
+                              );
+                              setModalState(() {
+                                savedDisplayPath = chosenPath;
+                              });
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Backup saved to $chosenPath',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.share, size: 16),
+                            label: const Text('Share / Send File'),
+                            onPressed: () async {
+                              Navigator.of(ctx).pop();
+                              await SharePlus.instance.share(
+                                ShareParams(
+                                  files: [
+                                    XFile(
+                                      file.path,
+                                      mimeType: 'application/json',
+                                    ),
+                                  ],
+                                  subject: 'Virgo Fitness Backup ($fileName)',
+                                  text:
+                                      'Virgo Fitness and Diet Tracker offline backup JSON.',
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Backup saved locally: $fileName'),
-                          ),
-                        );
-                      },
-                      child: const Text('Done (Saved Locally)'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.share, size: 16),
-                      label: const Text('Share / Send File'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        await SharePlus.instance.share(
-                          ShareParams(
-                            files: [
-                              XFile(file.path, mimeType: 'application/json'),
-                            ],
-                            subject: 'Virgo Fitness Backup ($fileName)',
-                            text:
-                                'Virgo Fitness and Diet Tracker offline backup JSON.',
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -285,14 +324,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: ConstrainedBox(
+        final bottomInset = MediaQuery.of(ctx).viewPadding.bottom;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + bottomInset + 16,
+            ),
+            child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(ctx).size.height * 0.75,
             ),
@@ -478,7 +520,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           decoration: const InputDecoration(
                             hintText:
                                 'Paste valid Virgo backup JSON here...',
-                            border: OutlineInputBorder(),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -500,6 +541,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
             ),
+          ),
           ),
         );
       },
@@ -593,7 +635,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           }
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
             child: Form(
               key: _formKey,
               child: Column(
@@ -637,23 +679,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Gender
-                        SegmentedButton<Gender>(
-                          showSelectedIcon: false,
+                        LiquidGlassSegmentedControl<Gender>(
+                          selectedValue: _gender,
                           segments: const [
-                            ButtonSegment(
+                            GlassSegment(
                               value: Gender.male,
-                              label: Text('Male'),
-                              icon: Icon(Icons.male),
+                              label: 'Male',
+                              icon: Icons.male,
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: Gender.female,
-                              label: Text('Female'),
-                              icon: Icon(Icons.female),
+                              label: 'Female',
+                              icon: Icons.female,
                             ),
                           ],
-                          selected: {_gender},
-                          onSelectionChanged: (v) =>
-                              setState(() => _gender = v.first),
+                          onValueChanged: (v) => setState(() => _gender = v),
                         ),
                         const SizedBox(height: 12),
 
@@ -663,7 +703,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           decoration: const InputDecoration(
                             labelText: 'Age',
                             prefixIcon: Icon(Icons.cake_outlined),
-                            border: OutlineInputBorder(),
                           ),
                           keyboardType: TextInputType.number,
                           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -686,7 +725,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'Height (cm)',
                                   prefixIcon: Icon(Icons.height),
-                                  border: OutlineInputBorder(),
                                 ),
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 inputFormatters: [
@@ -708,7 +746,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'Weight (kg)',
                                   prefixIcon: Icon(Icons.monitor_weight_outlined),
-                                  border: OutlineInputBorder(),
                                 ),
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 inputFormatters: [
@@ -756,25 +793,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 6),
-                        SegmentedButton<FitnessGoal>(
-                          showSelectedIcon: false,
+                        LiquidGlassSegmentedControl<FitnessGoal>(
+                          selectedValue: _goal,
                           segments: const [
-                            ButtonSegment(
+                            GlassSegment(
                               value: FitnessGoal.weightGain,
-                              label: Text('Muscle', maxLines: 1),
+                              label: 'Muscle',
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: FitnessGoal.weightLoss,
-                              label: Text('Stamina', maxLines: 1),
+                              label: 'Stamina',
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: FitnessGoal.maintenance,
-                              label: Text('Balanced', maxLines: 1),
+                              label: 'Balanced',
                             ),
                           ],
-                          selected: {_goal},
-                          onSelectionChanged: (v) =>
-                              setState(() => _goal = v.first),
+                          onValueChanged: (v) => setState(() => _goal = v),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -791,28 +826,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 6),
-                        SegmentedButton<CalculationProfile>(
-                          showSelectedIcon: false,
+                        LiquidGlassSegmentedControl<CalculationProfile>(
+                          selectedValue: _calculationProfile,
                           segments: const [
-                            ButtonSegment(
+                            GlassSegment(
                               value: CalculationProfile.asianStandard,
-                              label: Text('Asian', maxLines: 1),
-                              icon: Icon(Icons.location_on_outlined),
+                              label: 'Asian',
+                              icon: Icons.location_on_outlined,
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: CalculationProfile.globalWho,
-                              label: Text('Global', maxLines: 1),
-                              icon: Icon(Icons.public_outlined),
+                              label: 'Global',
+                              icon: Icons.public_outlined,
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: CalculationProfile.athlete,
-                              label: Text('Athlete', maxLines: 1),
-                              icon: Icon(Icons.fitness_center),
+                              label: 'Athlete',
+                              icon: Icons.fitness_center,
                             ),
                           ],
-                          selected: {_calculationProfile},
-                          onSelectionChanged: (v) => setState(() {
-                            _calculationProfile = v.first;
+                          onValueChanged: (v) => setState(() {
+                            _calculationProfile = v;
                           }),
                         ),
                         const SizedBox(height: 6),
@@ -830,7 +864,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Body Fat % (for Lean Body Mass)',
                               prefixIcon: Icon(Icons.percent),
-                              border: OutlineInputBorder(),
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
@@ -872,30 +905,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 8),
-                        SegmentedButton<AppThemeMode>(
-                          showSelectedIcon: false,
+                        LiquidGlassSegmentedControl<AppThemeMode>(
+                          selectedValue: ref.watch(themeModeProvider),
                           segments: const [
-                            ButtonSegment(
+                            GlassSegment(
                               value: AppThemeMode.amoledDark,
-                              label: Text('AMOLED Dark', maxLines: 1),
-                              icon: Icon(Icons.dark_mode_outlined),
+                              label: 'Obsidian',
+                              icon: Icons.dark_mode_outlined,
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: AppThemeMode.cleanLight,
-                              label: Text('Clean Light', maxLines: 1),
-                              icon: Icon(Icons.light_mode_outlined),
+                              label: 'Warm Light',
+                              icon: Icons.light_mode_outlined,
                             ),
-                            ButtonSegment(
+                            GlassSegment(
                               value: AppThemeMode.system,
-                              label: Text('System', maxLines: 1),
-                              icon: Icon(Icons.brightness_auto_outlined),
+                              label: 'System',
+                              icon: Icons.brightness_auto_outlined,
                             ),
                           ],
-                          selected: {ref.watch(themeModeProvider)},
-                          onSelectionChanged: (v) {
+                          onValueChanged: (v) {
                             ref
                                 .read(themeModeProvider.notifier)
-                                .setThemeMode(v.first);
+                                .setThemeMode(v);
                           },
                         ),
                         const SizedBox(height: 8),
@@ -1030,9 +1062,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _getThemeModeDescription(AppThemeMode mode) {
     switch (mode) {
       case AppThemeMode.amoledDark:
-        return 'True black (#000000) background with subtle glass surfaces and emerald accents.';
+        return 'Obsidian Charcoal (#12141C) canvas with specular glass surfaces and Sunset Tangerine accents.';
       case AppThemeMode.cleanLight:
-        return 'Clean alabaster (#F4F6F9) background with bright glass cards.';
+        return 'Warm Off-White (#F3EFEA) canvas with warm glass cards and Terracotta Tangerine accents.';
       case AppThemeMode.system:
         return 'Matches your device system dark or light appearance.';
     }
@@ -1055,32 +1087,28 @@ class _SectionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: colorScheme.primary, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: colorScheme.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ],
-            ),
-            const Divider(height: 20),
-            child,
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
       ),
     );
   }
