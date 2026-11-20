@@ -1,6 +1,13 @@
+/// Role in Architecture: Core Shared UI / Controls
+/// What it does: Renders a borderless iOS-style sliding glass pill track
+/// (`LiquidGlassSegmentedControl`) replacing Material SegmentedButton wireframes.
+library;
+
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 import 'glass_card.dart';
 
+/// A single selectable segment option inside [LiquidGlassSegmentedControl].
 @immutable
 class GlassSegment<T> {
   final T value;
@@ -14,10 +21,10 @@ class GlassSegment<T> {
   });
 }
 
-/// iOS Sliding Glass Pill Track (LiquidGlassSegmentedControl)
-/// - Recessed translucent well (BorderRadius.circular(16), zero outer border, zero divider lines)
-/// - Floating translucent thumb capsule (BorderRadius.circular(12)) with Sunset Tangerine specular sheen
-/// - Minimum 48dp touch target height
+/// iOS Sliding Glass Pill Track (`LiquidGlassSegmentedControl`):
+/// - Recessed translucent well (`BorderRadius.circular(16)`, zero outer border, zero divider lines)
+/// - Floating translucent thumb capsule (`BorderRadius.circular(12)`) with specular sheen
+/// - Minimum 48dp touch target height for accessibility
 class LiquidGlassSegmentedControl<T> extends StatelessWidget {
   final T selectedValue;
   final List<GlassSegment<T>> segments;
@@ -44,8 +51,7 @@ class LiquidGlassSegmentedControl<T> extends StatelessWidget {
         ? Colors.black.withValues(alpha: 0.26)
         : Colors.black.withValues(alpha: 0.06);
 
-    final unselectedTextColor =
-        isDark ? const Color(0xFF9CA3AF) : const Color(0xFF78716C);
+    final unselectedTextColor = AppColors.secondaryText(isDark);
 
     Widget control = Container(
       height: height,

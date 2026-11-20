@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/biometric_calculator.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
 
 void main() {
   group('BiometricCalculator - Validation', () {

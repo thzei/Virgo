@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/database/database_helper.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/food_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

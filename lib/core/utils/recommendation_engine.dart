@@ -1,5 +1,12 @@
+/// Role in Architecture: Domain Logic / Recommendation Engine
+/// What it does: Filters and scores foods per meal slot (respecting dietary tags
+/// and excluding Tier-3 indulgent treats) and suggests goal-aligned workout targets.
+library;
+
 import 'package:flutter/foundation.dart';
-import '../../models/models.dart';
+import '../../features/meals/models/food_item.dart';
+import '../../features/meals/models/meal_slot.dart';
+import '../../features/settings/models/user_profile.dart';
 
 /// Container for structured daily activity recommendations.
 @immutable

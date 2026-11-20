@@ -1,4 +1,10 @@
-import '../../models/user_profile.dart';
+/// Role in Architecture: Domain Logic / Biometric & Energy Engine
+/// What it does: Computes BMI categories (Asian MOH & Global WHO), BMR equations
+/// (Henry Oxford, Mifflin-St Jeor, Katch-McArdle), TDEE, MET burns, and calorie budgets.
+library;
+
+import '../../features/settings/models/user_profile.dart';
+import 'validators.dart';
 
 enum BmiCategory {
   underweight('Underweight', 'BMI < 18.5 (Risk of nutritional deficiency)'),
@@ -20,46 +26,34 @@ enum BmiCategory {
 class BiometricCalculator {
   BiometricCalculator._();
 
-  // Input validation bounds per AGENTS.md Section 5
-  static const double minHeightCm = 80.0;
-  static const double maxHeightCm = 250.0;
-  static const double minWeightKg = 25.0;
-  static const double maxWeightKg = 300.0;
-  static const int minAge = 12;
-  static const int maxAge = 100;
-  static const double minCalorieMeal = 0.0;
-  static const double maxCalorieMeal = 5000.0;
-  static const int minExerciseMinutes = 1;
-  static const int maxExerciseMinutes = 360;
+  // Input validation bounds delegated to Validators (AGENTS.md bounds)
+  static const double minHeightCm = Validators.minHeightCm;
+  static const double maxHeightCm = Validators.maxHeightCm;
+  static const double minWeightKg = Validators.minWeightKg;
+  static const double maxWeightKg = Validators.maxWeightKg;
+  static const int minAge = Validators.minAge;
+  static const int maxAge = Validators.maxAge;
+  static const double minCalorieMeal = Validators.minCalorieMeal;
+  static const double maxCalorieMeal = Validators.maxCalorieMeal;
+  static const int minExerciseMinutes = Validators.minExerciseMinutes;
+  static const int maxExerciseMinutes = Validators.maxExerciseMinutes;
 
   // 1 gram body fat ≈ 7.7 kcal
   static const double kcalPerGramFat = 7.7;
 
   // Validation functions
-  static bool isValidHeight(double? heightCm) {
-    if (heightCm == null || heightCm.isNaN || heightCm.isInfinite) return false;
-    return heightCm >= minHeightCm && heightCm <= maxHeightCm;
-  }
+  static bool isValidHeight(double? heightCm) =>
+      Validators.isValidHeight(heightCm);
 
-  static bool isValidWeight(double? weightKg) {
-    if (weightKg == null || weightKg.isNaN || weightKg.isInfinite) return false;
-    return weightKg >= minWeightKg && weightKg <= maxWeightKg;
-  }
+  static bool isValidWeight(double? weightKg) =>
+      Validators.isValidWeight(weightKg);
 
-  static bool isValidAge(int? age) {
-    if (age == null) return false;
-    return age >= minAge && age <= maxAge;
-  }
+  static bool isValidAge(int? age) => Validators.isValidAge(age);
 
-  static bool isValidCalories(double? kcal) {
-    if (kcal == null || kcal.isNaN || kcal.isInfinite) return false;
-    return kcal >= minCalorieMeal && kcal <= maxCalorieMeal;
-  }
+  static bool isValidCalories(double? kcal) => Validators.isValidCalories(kcal);
 
-  static bool isValidExerciseDuration(int? minutes) {
-    if (minutes == null) return false;
-    return minutes >= minExerciseMinutes && minutes <= maxExerciseMinutes;
-  }
+  static bool isValidExerciseDuration(int? minutes) =>
+      Validators.isValidExerciseDuration(minutes);
 
   /// Calculates Body Mass Index (BMI).
   /// Formula: Weight (kg) / [Height (m)]²

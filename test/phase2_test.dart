@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/biometric_calculator.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/daily_log_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/user_profile_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/dashboard/dashboard_screen.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/onboarding/onboarding_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/dashboard/dashboard_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/onboarding/onboarding_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/user_profile_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

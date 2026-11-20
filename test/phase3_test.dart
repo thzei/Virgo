@@ -3,15 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:virgo_fitness_and_diet_tracker/core/services/backup_service.dart';
+import 'package:virgo_fitness_and_diet_tracker/core/utils/backup_service.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/biometric_calculator.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/daily_log_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/user_profile_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/meal_planner/add_custom_food_dialog.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/meal_planner/food_search_screen.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/settings/settings_screen.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/workout_tracker/log_activity_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/meal_picker_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/meal_slot.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/widgets/custom_food_sheet.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/user_profile_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/settings_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/workouts_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

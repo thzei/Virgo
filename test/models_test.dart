@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/activity.dart';
 
 void main() {
   group('FoodItem Model', () {

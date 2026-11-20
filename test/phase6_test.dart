@@ -5,12 +5,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/database/database_helper.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/recommendation_engine.dart';
-import 'package:virgo_fitness_and_diet_tracker/models/models.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/daily_log_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/program_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/providers/user_profile_provider.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/dashboard/dashboard_screen.dart';
-import 'package:virgo_fitness_and_diet_tracker/screens/workout_tracker/log_activity_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/dashboard/dashboard_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/meal_slot.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/user_profile_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/activity.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/activity_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/workout_program.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/providers/activity_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/providers/program_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/workouts_screen.dart';
 
 void main() {
   setUpAll(() {

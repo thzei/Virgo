@@ -1,82 +1,13 @@
+/// Role in Architecture: Core Shared UI / Liquid Glass Surfaces
+/// What it does: Provides `SpecularRimPainter` (0.9px diagonal rim highlight)
+/// and `GlassCard` (translucent specular container with optional static blur).
+library;
+
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 
-/// Ambient canvas background for Apple Liquid Glass architecture:
-/// - Dark: Obsidian Charcoal #12141C with top-right Sunset Tangerine & bottom-left Warm Amber glows
-/// - Light: Warm Off-White #F3EFEA with soft warm glows
-class AmbientGlassBackground extends StatelessWidget {
-  final Widget child;
-
-  const AmbientGlassBackground({
-    super.key,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseCanvas =
-        isDark ? const Color(0xFF12141C) : const Color(0xFFF3EFEA);
-
-    return Stack(
-      children: [
-        // Layer 0: Base Canvas Color
-        Positioned.fill(
-          child: ColoredBox(color: baseCanvas),
-        ),
-
-        // Radial Light Glow 1: Top-Right Sunset Tangerine
-        Positioned(
-          top: -90,
-          right: -90,
-          width: 340,
-          height: 340,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFFF47B38).withValues(
-                      alpha: isDark ? 0.14 : 0.10,
-                    ),
-                    const Color(0xFFF47B38).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Radial Light Glow 2: Bottom-Left Warm Amber
-        Positioned(
-          bottom: 50,
-          left: -70,
-          width: 300,
-          height: 300,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFFF59E0B).withValues(
-                      alpha: isDark ? 0.10 : 0.08,
-                    ),
-                    const Color(0xFFF59E0B).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Content Layer
-        Positioned.fill(child: child),
-      ],
-    );
-  }
-}
+export 'ambient_glass_background.dart';
 
 /// Specular gradient rim CustomPainter for Apple Liquid Glass cards, pills, and docks:
 /// - 0.9px stroke width
@@ -113,7 +44,7 @@ class SpecularRimPainter extends CustomPainter {
             : [
                 Colors.white.withValues(alpha: 0.95),
                 Colors.white.withValues(alpha: 0.30),
-                const Color(0xFFD6CFC4).withValues(alpha: 0.40),
+                AppColors.lightRimMuted.withValues(alpha: 0.40),
               ]);
 
     final paint = Paint()
@@ -141,7 +72,8 @@ class SpecularRimPainter extends CustomPainter {
 /// - Dark Mode: Translucent gradient fill (#232736 @ 0.68 to #1A1D28 @ 0.62) + 0.9px specular rim
 /// - Light Mode: Translucent warm cream (#FAF8F5 @ 0.82) + 0.9px specular rim
 /// - Diagonal SpecularRimPainter with inner gloss gradient (zero solid Border.all outlines)
-/// - Optional `useBlur: bool` (default `false` for scrolling lists, `true` for floating sheets/overlays)
+/// - Keep `useBlur: false` (default) inside scrolling lists so Android frames stay smooth;
+///   use `useBlur: true` only on static floating overlays or bottom sheets.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -187,15 +119,14 @@ class GlassCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFF232736).withValues(alpha: 0.68),
-              const Color(0xFF1A1D28).withValues(alpha: 0.62),
+              AppColors.darkGlassTop.withValues(alpha: 0.68),
+              AppColors.darkGlassBottom.withValues(alpha: 0.62),
             ],
           )
         : null;
 
-    final defaultBg = isDark
-        ? null
-        : const Color(0xFFFAF8F5).withValues(alpha: 0.82);
+    final defaultBg =
+        isDark ? null : AppColors.lightSurface.withValues(alpha: 0.82);
 
     final defaultShadow = isDark
         ? [
