@@ -6,8 +6,12 @@ library;
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/info_bubble_button.dart';
 
 /// Vertical label + bold value stat column reused across Summary cards.
 class StatItem extends StatelessWidget {
@@ -38,6 +42,7 @@ class StatItem extends StatelessWidget {
           value,
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
+            fontFeatures: AppColors.tabularFigures,
             color: color,
           ),
         ),
@@ -73,8 +78,8 @@ class ChartLegend extends StatelessWidget {
   }
 }
 
-/// Weekly 7-day calorie balance card showing Eaten vs. Burned bars and averages.
-class WeeklyCalorieCard extends StatelessWidget {
+/// Weekly 7-day calorie balance card with animated bars and tap/drag scrubbing.
+class WeeklyCalorieCard extends StatefulWidget {
   final List<DailySummary> summaries;
   final double dailyTarget;
   final double workoutMinutes;
@@ -87,9 +92,40 @@ class WeeklyCalorieCard extends StatelessWidget {
   });
 
   @override
+  State<WeeklyCalorieCard> createState() => _WeeklyCalorieCardState();
+}
+
+class _WeeklyCalorieCardState extends State<WeeklyCalorieCard> {
+  int? _selectedIndex;
+
+  void _updateScrubIndex(double localX, double width) {
+    if (widget.summaries.isEmpty || width <= 0) return;
+    final nextIdx = ((localX / width) * widget.summaries.length)
+        .floor()
+        .clamp(0, widget.summaries.length - 1);
+    if (nextIdx != _selectedIndex) {
+      HapticFeedback.selectionClick();
+      setState(() => _selectedIndex = nextIdx);
+    }
+  }
+
+  String _formatScrubDate(String rawDate) {
+    try {
+      final parsed = DateTime.parse(rawDate);
+      return DateFormat('EEE, d MMM').format(parsed);
+    } catch (_) {
+      return rawDate;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final summaries = widget.summaries;
+    final dailyTarget = widget.dailyTarget;
+    final workoutMinutes = widget.workoutMinutes;
 
     double totalEaten = 0.0;
     double totalBurned = 0.0;
@@ -109,160 +145,237 @@ class WeeklyCalorieCard extends StatelessWidget {
     maxCalorie = maxCalorie * 1.15;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final activeIdx =
+        (_selectedIndex != null && _selectedIndex! < summaries.length)
+            ? _selectedIndex
+            : null;
+    final scrubbedSummary = activeIdx != null ? summaries[activeIdx] : null;
 
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.bar_chart, color: Color(0xFF4ADE80)),
-                    const SizedBox(width: 8),
-                    Text(
-                      '7-Day Calorie Balance',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF4ADE80).withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Target: ${dailyTarget.toStringAsFixed(0)} kcal',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF16A34A),
+    return GlassCard(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.bar_chart, color: AppColors.target(isDark)),
+                  const SizedBox(width: 8),
+                  Text(
+                    '7-Day Calorie Balance',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Net intake (Consumed − Burned) vs Target',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 4),
+                  const InfoBubbleButton(
+                    title: '7-Day Calorie Balance',
+                    message:
+                        'Compares daily net intake (Consumed − Burned) against your calorie target. Tap or drag across bars to inspect a day.',
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.target(isDark).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Target: ${dailyTarget.toStringAsFixed(0)} kcal',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppColors.tabularFigures,
+                    color: AppColors.target(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
-            const Row(
-              children: [
-                ChartLegend(
-                  color: Color(0xFF34D399),
-                  label: 'Eaten (Target)',
-                ),
-                SizedBox(width: 12),
-                ChartLegend(
-                  color: Color(0xFFF59E0B),
-                  label: 'Eaten (Surplus)',
-                ),
-                SizedBox(width: 12),
-                ChartLegend(
-                  color: Color(0xFFFF5A5F),
-                  label: 'Burned',
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
+          Row(
+            children: [
+              ChartLegend(
+                color: AppColors.target(isDark),
+                label: 'Eaten (Target)',
+              ),
+              const SizedBox(width: 12),
+              ChartLegend(
+                color: AppColors.eaten(isDark),
+                label: 'Eaten (Surplus)',
+              ),
+              const SizedBox(width: 12),
+              ChartLegend(
+                color: AppColors.burned(isDark),
+                label: 'Burned',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
-            SizedBox(
-              height: 170,
-              child: summaries.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No activity logged in the last 7 days',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.outline,
+          // Interactive scrubbed-day tooltip pill
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOutCubic,
+            child: scrubbedSummary == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    key: ValueKey<String>(scrubbedSummary.date),
+                    padding: const EdgeInsets.only(bottom: 8.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.well(isDark),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.hairline(isDark),
+                          width: 0.75,
                         ),
                       ),
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: summaries.map((s) {
-                        final isToday = s.date == todayStr;
-                        return Expanded(
-                          child: CalorieBarColumn(
-                            summary: s,
-                            targetCalories: dailyTarget,
-                            maxCalorie: maxCalorie,
-                            isToday: isToday,
+                      child: Row(
+                        children: [
+                          Text(
+                            _formatScrubDate(scrubbedSummary.date),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        );
-                      }).toList(growable: false),
+                          const Spacer(),
+                          Text(
+                            'In ${scrubbedSummary.caloriesEaten.toStringAsFixed(0)} • Out ${scrubbedSummary.caloriesBurned.toStringAsFixed(0)} • Net ${scrubbedSummary.netCalories.toStringAsFixed(0)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: AppColors.tabularFigures,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () => setState(() => _selectedIndex = null),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 15,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-            ),
-            const SizedBox(height: 12),
-            const Divider(),
-            const SizedBox(height: 8),
+                  ),
+          ),
 
-            Row(
-              children: [
-                Expanded(
-                  child: StatItem(
-                    label: 'Avg Net Intake',
-                    value: '${avgNet.toStringAsFixed(0)} kcal',
-                    color: avgNet <= dailyTarget
-                        ? const Color(0xFF34D399)
-                        : const Color(0xFFF59E0B),
-                  ),
-                ),
-                Expanded(
-                  child: StatItem(
-                    label: 'Workout Burn',
-                    value: '${totalBurned.toStringAsFixed(0)} kcal',
-                    color: const Color(0xFFFF5A5F),
-                  ),
-                ),
-                if (workoutMinutes > 0)
-                  Expanded(
-                    child: StatItem(
-                      label: 'Active Mins',
-                      value: '${workoutMinutes.toStringAsFixed(0)}m',
-                      color: const Color(0xFFFBBF24),
+          SizedBox(
+            height: 170,
+            child: summaries.isEmpty
+                ? Center(
+                    child: Text(
+                      'No activity logged in the last 7 days',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.outline,
+                      ),
                     ),
                   )
-                else
-                  Expanded(
-                    child: StatItem(
-                      label: 'Total Eaten',
-                      value: '${totalEaten.toStringAsFixed(0)} kcal',
-                      color: const Color(0xFFF59E0B),
+                : LayoutBuilder(
+                    builder: (context, constraints) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (details) => _updateScrubIndex(
+                        details.localPosition.dx,
+                        constraints.maxWidth,
+                      ),
+                      onHorizontalDragStart: (details) => _updateScrubIndex(
+                        details.localPosition.dx,
+                        constraints.maxWidth,
+                      ),
+                      onHorizontalDragUpdate: (details) => _updateScrubIndex(
+                        details.localPosition.dx,
+                        constraints.maxWidth,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: List.generate(summaries.length, (i) {
+                          final s = summaries[i];
+                          final isToday = s.date == todayStr;
+                          return Expanded(
+                            child: CalorieBarColumn(
+                              summary: s,
+                              targetCalories: dailyTarget,
+                              maxCalorie: maxCalorie,
+                              isToday: isToday,
+                              isSelected: activeIdx == i,
+                            ),
+                          );
+                        }),
+                      ),
                     ),
                   ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 8),
+
+          Row(
+            children: [
+              Expanded(
+                child: StatItem(
+                  label: 'Avg Net Intake',
+                  value: '${avgNet.toStringAsFixed(0)} kcal',
+                  color: avgNet <= dailyTarget
+                      ? AppColors.target(isDark)
+                      : AppColors.eaten(isDark),
+                ),
+              ),
+              Expanded(
+                child: StatItem(
+                  label: 'Workout Burn',
+                  value: '${totalBurned.toStringAsFixed(0)} kcal',
+                  color: AppColors.burned(isDark),
+                ),
+              ),
+              if (workoutMinutes > 0)
+                Expanded(
+                  child: StatItem(
+                    label: 'Active Mins',
+                    value: '${workoutMinutes.toStringAsFixed(0)}m',
+                    color: AppColors.carbs(isDark),
+                  ),
+                )
+              else
+                Expanded(
+                  child: StatItem(
+                    label: 'Total Eaten',
+                    value: '${totalEaten.toStringAsFixed(0)} kcal',
+                    color: AppColors.eaten(isDark),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Single day column inside the 7-day bar chart displaying eaten & burned bars.
+/// Single day column inside the 7-day bar chart displaying animated eaten & burned bars.
 class CalorieBarColumn extends StatelessWidget {
   final DailySummary summary;
   final double targetCalories;
   final double maxCalorie;
   final bool isToday;
+  final bool isSelected;
 
   const CalorieBarColumn({
     super.key,
@@ -270,12 +383,14 @@ class CalorieBarColumn extends StatelessWidget {
     required this.targetCalories,
     required this.maxCalorie,
     required this.isToday,
+    this.isSelected = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     DateTime date;
     try {
@@ -294,8 +409,10 @@ class CalorieBarColumn extends StatelessWidget {
         math.max(eatenFraction * barMaxHeight, eaten > 0 ? 8.0 : 4.0);
     final isSurplus = targetCalories > 0 && eaten > targetCalories;
     final eatenColor = eaten <= 0
-        ? colorScheme.surfaceContainerHighest
-        : (isSurplus ? const Color(0xFFFB923C) : const Color(0xFF4ADE80));
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.08))
+        : (isSurplus ? AppColors.eaten(isDark) : AppColors.target(isDark));
 
     final burned = summary.caloriesBurned;
     final burnedFraction =
@@ -303,85 +420,105 @@ class CalorieBarColumn extends StatelessWidget {
     final burnedBarHeight =
         math.max(burnedFraction * barMaxHeight, burned > 0 ? 8.0 : 4.0);
     final burnedColor = burned <= 0
-        ? colorScheme.surfaceContainerHighest
-        : const Color(0xFFFF5A5F);
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.08))
+        : AppColors.burned(isDark);
+
+    final highlighted = isSelected || isToday;
+    final radius = BorderRadius.circular(10);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      decoration: isToday
+      decoration: highlighted
           ? BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.31),
-                width: 1.0,
-              ),
+              color: isSelected
+                  ? AppColors.well(isDark)
+                  : colorScheme.primary.withValues(alpha: 0.08),
+              borderRadius: radius,
+              border: isSelected
+                  ? Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.35),
+                      width: 0.75,
+                    )
+                  : null,
             )
           : null,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Text(
-            summary.netCalories > 0
-                ? summary.netCalories.toStringAsFixed(0)
-                : (eaten > 0 ? eaten.toStringAsFixed(0) : '-'),
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
-              color: isToday ? colorScheme.primary : colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: barMaxHeight,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  width: 7,
-                  height: eatenBarHeight,
-                  decoration: BoxDecoration(
-                    color: eatenColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Container(
-                  width: 7,
-                  height: burnedBarHeight,
-                  decoration: BoxDecoration(
-                    color: burnedColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            dayLabel,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
-              color: isToday
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (isToday)
-            Container(
-              margin: const EdgeInsets.only(top: 2),
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colorScheme.primary,
-                shape: BoxShape.circle,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text(
+              summary.netCalories > 0
+                  ? summary.netCalories.toStringAsFixed(0)
+                  : (eaten > 0 ? eaten.toStringAsFixed(0) : '-'),
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: highlighted ? FontWeight.bold : FontWeight.w600,
+                fontFeatures: AppColors.tabularFigures,
+                color: highlighted ? colorScheme.primary : colorScheme.onSurface,
               ),
             ),
-        ],
-      ),
-    );
+            const SizedBox(height: 6),
+            SizedBox(
+              height: barMaxHeight,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: eatenBarHeight),
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, h, _) => Container(
+                      width: 7,
+                      height: h,
+                      decoration: BoxDecoration(
+                        color: eatenColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: burnedBarHeight),
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, h, _) => Container(
+                      width: 7,
+                      height: h,
+                      decoration: BoxDecoration(
+                        color: burnedColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              dayLabel,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: highlighted ? FontWeight.bold : FontWeight.w500,
+                color: highlighted
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (isToday)
+              Container(
+                margin: const EdgeInsets.only(top: 2),
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+      );
   }
 }

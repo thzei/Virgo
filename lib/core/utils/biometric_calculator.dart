@@ -116,6 +116,22 @@ class BiometricCalculator {
     }
   }
 
+  /// Evaluates BMI category consistently using the user's chosen [CalculationProfile].
+  /// - Asian Standard: MOH cutoffs (Normal 18.5 – 22.9)
+  /// - Global WHO & Athlete: WHO cutoffs (Normal 18.5 – 24.9)
+  static BmiCategory getBmiCategoryForProfile(
+    double bmi,
+    CalculationProfile profile,
+  ) {
+    switch (profile) {
+      case CalculationProfile.asianStandard:
+        return getMohBmiCategory(bmi);
+      case CalculationProfile.globalWho:
+      case CalculationProfile.athlete:
+        return getWhoBmiCategory(bmi);
+    }
+  }
+
   /// Primary BMR Equation for Asian / Southeast Asian populations: Henry Oxford Equation.
   /// - Male (18–29): (15.057 * weightKg) + 692.2
   /// - Male (30–59): (11.472 * weightKg) + 873.1

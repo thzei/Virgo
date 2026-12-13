@@ -163,8 +163,7 @@ class UserProfile {
       bodyFatPercentage: (map['body_fat_percentage'] as num?)?.toDouble(),
       dietaryPreferences: prefs,
       calculationProfile: calcProfile,
-      isAthlete: (map['is_athlete'] as num?)?.toInt() == 1 ||
-          calcProfile == CalculationProfile.athlete,
+      isAthlete: calcProfile == CalculationProfile.athlete,
     );
   }
 
@@ -199,6 +198,6 @@ class UserProfile {
 
   @override
   String toString() {
-    return 'UserProfile(gender: $gender, age: $age, heightCm: $heightCm, weightKg: $weightKg, activityLevel: $activityLevel, goal: $goal, bodyFatPercentage: $bodyFatPercentage, dietaryPreferences: $dietaryPreferences, isAthlete: $isAthlete)';
+    return 'UserProfile(gender: $gender, age: $age, heightCm: $heightCm, weightKg: $weightKg, activityLevel: $activityLevel, goal: $goal, bodyFatPercentage: $bodyFatPercentage, dietaryPreferences: $dietaryPreferences, calculationProfile: $calculationProfile, isAthlete: $isAthlete)';
   }
 }

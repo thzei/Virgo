@@ -6,7 +6,9 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../models/workout_program.dart';
 import '../providers/program_provider.dart';
 
@@ -17,11 +19,9 @@ void showProgramRoutineChecklistSheet(
 ) {
   showModalBottomSheet<void>(
     context: context,
+    backgroundColor: Colors.transparent,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) => ProgramRoutineChecklistSheet(routine: routine),
   );
 }
@@ -58,20 +58,17 @@ class _ProgramRoutineChecklistSheetState
     final programState = ref.watch(workoutProgramProvider);
     final routine = widget.routine;
     final isCompletedToday = programState.isCompletedToday;
-    final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 16;
 
     // 1. Lock progression when user already completed a program day today.
     if (isCompletedToday) {
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 24, 20, bottomPadding),
+      return MatteFrostedSheet(
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
                 Icons.check_circle,
-                color: Color(0xFF4ADE80),
+                color: Color(0xFF34D399),
                 size: 48,
               ),
               const SizedBox(height: 12),
@@ -90,29 +87,33 @@ class _ProgramRoutineChecklistSheetState
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: () async {
-                        Navigator.of(context).pop();
-                        await ref
-                            .read(workoutProgramProvider.notifier)
-                            .undoToday();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content:
-                                  Text("Reset today's program routine status"),
-                            ),
-                          );
-                        }
-                      },
-                      child: const Text('Reset / Undo Today'),
+                    child: MattePressScale(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          Navigator.of(context).pop();
+                          await ref
+                              .read(workoutProgramProvider.notifier)
+                              .undoToday();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    "Reset today's program routine status"),
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('Reset / Undo Today'),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
+                    child: MattePressScale(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close'),
+                      ),
                     ),
                   ),
                 ],
@@ -125,10 +126,8 @@ class _ProgramRoutineChecklistSheetState
 
     // 2. Scheduled recovery rest day -> check in with 0 extra kcal.
     if (routine.isRestDay) {
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 24, 20, bottomPadding),
+      return MatteFrostedSheet(
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,24 +169,26 @@ class _ProgramRoutineChecklistSheetState
                 style: const TextStyle(fontStyle: FontStyle.italic),
               ),
               const SizedBox(height: 24),
-              FilledButton.icon(
-                icon: const Icon(Icons.self_improvement_rounded, size: 18),
-                label: const Text('✓ Check In Rest Day'),
-                onPressed: () async {
-                  await ref
-                      .read(workoutProgramProvider.notifier)
-                      .checkInScheduledRestDay();
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Checked in Day ${routine.dayNumber} Scheduled Rest Day (0 kcal)!',
+              MattePressScale(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.self_improvement_rounded, size: 18),
+                  label: const Text('✓ Check In Rest Day'),
+                  onPressed: () async {
+                    await ref
+                        .read(workoutProgramProvider.notifier)
+                        .checkInScheduledRestDay();
+                    if (context.mounted) {
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Checked in Day ${routine.dayNumber} Scheduled Rest Day (0 kcal)!',
+                          ),
                         ),
-                      ),
-                    );
-                  }
-                },
+                      );
+                    }
+                  },
+                ),
               ),
             ],
           ),
@@ -200,61 +201,48 @@ class _ProgramRoutineChecklistSheetState
         ? routine.exercises.map((e) => e.scaleVolume(0.75)).toList()
         : routine.exercises;
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + bottomPadding,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: MatteFrostedSheet(
+        maxHeightFraction: 0.85,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'DAY ${routine.dayNumber} ROUTINE',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      routine.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'DAY ${routine.dayNumber} ROUTINE',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    routine.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -450,7 +438,8 @@ class _ProgramRoutineChecklistSheetState
                 }
               },
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -476,38 +465,41 @@ class ChecklistPacePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: CustomPaint(
-          foregroundPainter: SpecularRimPainter(
-            borderRadius: BorderRadius.circular(12),
-            isDark: isDark,
-            strokeWidth: isSelected ? 1.2 : 0.9,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? accent.withValues(alpha: 0.16)
-                  : (isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : Colors.black.withValues(alpha: 0.05)),
+    return MattePressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: CustomPaint(
+            foregroundPainter: SpecularRimPainter(
               borderRadius: BorderRadius.circular(12),
+              isDark: isDark,
+              strokeWidth: isSelected ? 0.9 : 0.75,
             ),
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected
-                      ? accent
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? accent.withValues(alpha: 0.16)
+                    : (isDark
+                        ? AppColors.darkMatteTop.withValues(alpha: 0.62)
+                        : AppColors.lightMatteSurface.withValues(alpha: 0.78)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected
+                        ? accent
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),

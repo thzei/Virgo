@@ -1,14 +1,26 @@
 /// Role in Architecture: Presentation UI — Workout Shared UI Widgets & Helpers
 ///
-/// What it does: Provides category icons, glass highlight cards, filter chips,
-/// scrolling activity tiles, and numeric +/- counters reused across Workout modals.
+/// What it does: Provides category icons, matte highlight cards, filter chips,
+/// grouped activity tiles, and numeric +/- counters reused across Workouts.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/biometric_calculator.dart';
 import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../models/activity.dart';
-import '../models/activity_item.dart';
+
+/// Formats a workout category title so multi-word names like `"yoga & mobility"`
+/// always render with clean title capitalization (`"Yoga & Mobility"`).
+String formatWorkoutCategoryLabel(String cat) {
+  if (cat.trim().isEmpty) return cat;
+  return cat.trim().split(RegExp(r'\s+')).map((word) {
+    if (word.isEmpty || word == '&') return word;
+    return word[0].toUpperCase() + word.substring(1).toLowerCase();
+  }).join(' ');
+}
 
 /// Maps a workout category name (including custom ones) to an intuitive icon.
 IconData iconForWorkoutCategory(String category) {
@@ -44,7 +56,7 @@ IconData iconForWorkoutCategory(String category) {
   }
 }
 
-/// Interactive translucent preset pill framed with a specular glass rim.
+/// Interactive matte preset pill with clean hairline border.
 class GlassHighlightCard extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -64,28 +76,28 @@ class GlassHighlightCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
 
-    final selectedBg = colorScheme.primary.withValues(alpha: 0.18);
-    final unselectedBg = isDark
-        ? const Color(0xFF151821).withValues(alpha: 0.55)
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: CustomPaint(
-          foregroundPainter: SpecularRimPainter(
-            borderRadius: BorderRadius.circular(12),
-            isDark: isDark,
-            strokeWidth: isSelected ? 1.2 : 0.9,
-          ),
-          child: Container(
+    return MattePressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             decoration: BoxDecoration(
-              color: isSelected ? selectedBg : unselectedBg,
+              color: isSelected
+                  ? primary.withValues(alpha: 0.16)
+                  : AppColors.well(isDark),
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected
+                    ? primary.withValues(alpha: 0.42)
+                    : AppColors.hairline(isDark),
+                width: 0.75,
+              ),
             ),
             alignment: Alignment.center,
             child: Row(
@@ -96,9 +108,7 @@ class GlassHighlightCard extends StatelessWidget {
                   Icon(
                     icon,
                     size: 15,
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+                    color: isSelected ? primary : colorScheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -111,9 +121,8 @@ class GlassHighlightCard extends StatelessWidget {
                       fontSize: 12,
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
+                      color:
+                          isSelected ? primary : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -126,7 +135,7 @@ class GlassHighlightCard extends StatelessWidget {
   }
 }
 
-/// Horizontal category filter chip for filtering exercises by category.
+/// Horizontal matte category filter pill for filtering exercises by category.
 class CategoryFilterChip extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -143,24 +152,71 @@ class CategoryFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilterChip(
-      showCheckmark: false,
-      avatar: icon != null ? Icon(icon, size: 16) : null,
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => onSelected(),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
+    final radius = BorderRadius.circular(14);
+    final textColor =
+        isSelected ? primary : Theme.of(context).colorScheme.onSurface;
+
+    return MattePressScale(
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        label: label,
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onSelected();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? primary.withValues(alpha: isDark ? 0.18 : 0.12)
+                  : AppColors.surface(isDark),
+              borderRadius: radius,
+              border: Border.all(
+                color: isSelected
+                    ? primary.withValues(alpha: 0.42)
+                    : AppColors.hairline(isDark),
+                width: 0.75,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: textColor),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// Scrolling list card displaying an exercise's name, mode, and 30-min burn.
+/// Activity row showing exercise name, category, and 30-min calorie burn.
 ///
-/// Uses Material `Card` without `BackdropFilter` so scrolling remains smooth.
+/// Set [isGrouped] to `true` when placed inside a parent grouped Layer-1 card.
 class ActivityTile extends StatelessWidget {
   final Activity activity;
   final double userWeightKg;
   final bool isRecommended;
   final VoidCallback onTap;
+  final bool isGrouped;
 
   const ActivityTile({
     super.key,
@@ -168,75 +224,72 @@ class ActivityTile extends StatelessWidget {
     required this.userWeightKg,
     required this.isRecommended,
     required this.onTap,
+    this.isGrouped = false,
   });
-
-  String _formatCategory(String cat) {
-    if (cat.isEmpty) return cat;
-    return cat[0].toUpperCase() + cat.substring(1).toLowerCase();
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final detectedMode = activity.defaultMode != null
-        ? ExerciseMode.fromKey(activity.defaultMode)
-        : WorkoutCalculator.detectMode(
-            name: activity.name,
-            category: activity.category,
-          );
-
     final estBurn30Min = BiometricCalculator.calculateActivityBurn(
       metValue: activity.metValue,
       weightKg: userWeightKg,
       durationMinutes: 30,
     );
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      elevation: isRecommended ? 1.5 : 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: isRecommended
-            ? BorderSide(
-                color: colorScheme.primary.withValues(alpha: 0.47),
-                width: 1.5,
-              )
-            : BorderSide(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.16),
-              ),
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
+
+    final tile = ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: CircleAvatar(
+        radius: 18,
+        backgroundColor: isRecommended
+            ? primary.withValues(alpha: 0.14)
+            : AppColors.well(isDark),
+        child: Icon(
+          iconForWorkoutCategory(activity.category),
+          color: isRecommended ? primary : colorScheme.onSurfaceVariant,
+          size: 18,
+        ),
       ),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        leading: CircleAvatar(
-          backgroundColor: isRecommended
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
-          child: Icon(
-            iconForWorkoutCategory(activity.category),
-            color: isRecommended
-                ? colorScheme.onPrimaryContainer
-                : colorScheme.onSurfaceVariant,
-            size: 20,
-          ),
+      title: Text(
+        activity.name,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${formatWorkoutCategoryLabel(activity.category)} • ~${estBurn30Min.toStringAsFixed(0)} kcal',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontFeatures: AppColors.tabularFigures,
+          color: colorScheme.onSurfaceVariant,
+          fontSize: 12,
         ),
-        title: Text(
-          activity.name,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          '${_formatCategory(activity.category)} • ${detectedMode.label} • ~${estBurn30Min.toStringAsFixed(0)} kcal/30m',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-            fontSize: 11,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 18),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        size: 18,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    if (isGrouped) {
+      return Material(
+        color: Colors.transparent,
+        child: tile,
+      );
+    }
+
+    return MattePressScale(
+      child: GlassCard(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: EdgeInsets.zero,
+        borderRadius: BorderRadius.circular(18),
+        child: tile,
       ),
     );
   }
@@ -263,11 +316,12 @@ class NumericCounter extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color: AppColors.well(isDark),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -291,6 +345,7 @@ class NumericCounter extends StatelessWidget {
                 '$value',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
+                  fontFeatures: AppColors.tabularFigures,
                 ),
               ),
               IconButton(

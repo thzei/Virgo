@@ -1,15 +1,21 @@
 /// Role in Architecture: Presentation UI — Onboarding Screen
 ///
 /// What it does: Guides new users through the intro carousel and collects their
-/// initial biometrics, activity level (PAL), goal, and calculation profile.
+/// initial biometrics, activity level (PAL), goal, dietary tags, and profile.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_helper.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/biometric_calculator.dart';
+import '../../core/widgets/dietary_preferences_selector.dart';
+import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_segmented_control.dart';
+import '../../core/widgets/info_bubble_button.dart';
+import '../../core/widgets/matte_frosted_app_bar.dart';
+import '../../core/widgets/matte_press_scale.dart';
 import '../../main.dart';
 import '../settings/models/user_profile.dart';
 import '../settings/providers/user_profile_provider.dart';
@@ -17,11 +23,8 @@ import '../summary/models/weight_log.dart';
 import 'widgets/onboarding_form_widgets.dart';
 import 'widgets/onboarding_intro_carousel.dart';
 
-/// First-launch onboarding screen combining the 3-slide intro tour and the
-/// biometric setup form.
-///
-/// Uses `ConsumerStatefulWidget` because it manages local form controllers via
-/// Flutter `State` while writing the final profile to Riverpod via `ref.read`.
+/// First-launch onboarding screen combining the 3-slide intro tour and a
+/// unified biometric setup card aligned with the Neutral Carbon / Warm Stone UI.
 class OnboardingScreen extends ConsumerStatefulWidget {
   /// Pass `startAtForm: true` (for tests or "re-onboard") to skip the intro.
   final bool startAtForm;
@@ -37,7 +40,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   late bool _showIntro;
 
-  // Text controllers store user-typed numbers inside Flutter's widget tree.
   final _ageController = TextEditingController();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
@@ -65,6 +67,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
+  String _shortActivityLabel(ActivityLevel level) {
+    switch (level) {
+      case ActivityLevel.sedentary:
+        return 'Sedentary';
+      case ActivityLevel.lightlyActive:
+        return 'Lightly Active';
+      case ActivityLevel.moderatelyActive:
+        return 'Moderately Active';
+      case ActivityLevel.veryActive:
+        return 'Very Active';
+    }
+  }
+
   Future<void> _onSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -77,7 +92,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     if (age == null || heightCm == null || weightKg == null) return;
 
-    // Create an immutable UserProfile object with validated inputs.
     final profile = UserProfile(
       gender: _gender,
       age: age,
@@ -91,7 +105,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       isAthlete: _isAthlete,
     );
 
-    // Use `ref.read` inside button handlers (one-time write action, not UI watch).
     await ref.read(userProfileProvider.notifier).saveProfile(profile);
 
     // Seed an initial weight log so the Summary weight trend chart starts cleanly.
@@ -122,337 +135,384 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _buildBiometricForm(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
+    final secondaryText = AppColors.secondaryText(isDark);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: 'Revisit Intro Guide',
-          onPressed: () => setState(() => _showIntro = true),
+    return MatteScrollHost(
+      builder: (context, isScrolled) => Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: MatteFrostedAppBar(
+          isScrolled: isScrolled,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Revisit Intro Guide',
+            onPressed: () => setState(() => _showIntro = true),
+          ),
+          title: const Text('Biometric Setup'),
         ),
-        title: const Text('Biometric Setup'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(
-                  Icons.fitness_center,
-                  size: 48,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Welcome to Virgo:\nFitness & Diet Tracker',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Set up your profile to get personalized recommendations.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-
-                // --- Gender ---
-                const OnboardingSectionLabel(label: 'Gender'),
-                const SizedBox(height: 8),
-                LiquidGlassSegmentedControl<Gender>(
-                  selectedValue: _gender,
-                  segments: const [
-                    GlassSegment(
-                      value: Gender.male,
-                      label: 'Male',
-                      icon: Icons.male,
-                    ),
-                    GlassSegment(
-                      value: Gender.female,
-                      label: 'Female',
-                      icon: Icons.female,
-                    ),
-                  ],
-                  onValueChanged: (v) => setState(() => _gender = v),
-                ),
-                const SizedBox(height: 16),
-
-                // --- Age ---
-                TextFormField(
-                  controller: _ageController,
-                  decoration: const InputDecoration(
-                    labelText: 'Age',
-                    hintText: 'Enter your age (12-100)',
-                    prefixIcon: Icon(Icons.cake_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: (v) {
-                    final age = int.tryParse(v?.trim() ?? '');
-                    if (!BiometricCalculator.isValidAge(age)) {
-                      return 'Age must be between ${BiometricCalculator.minAge} and ${BiometricCalculator.maxAge}';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // --- Height & Weight Row ---
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _heightController,
-                        decoration: const InputDecoration(
-                          labelText: 'Height (cm)',
-                          hintText: '80-250',
-                          prefixIcon: Icon(Icons.height),
-                          border: OutlineInputBorder(),
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,3}\.?\d{0,1}'),
-                          ),
-                        ],
-                        validator: (v) {
-                          final h = double.tryParse(v?.trim() ?? '');
-                          if (!BiometricCalculator.isValidHeight(h)) {
-                            return '${BiometricCalculator.minHeightCm.toInt()}-${BiometricCalculator.maxHeightCm.toInt()} cm';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _weightController,
-                        decoration: const InputDecoration(
-                          labelText: 'Weight (kg)',
-                          hintText: '25-300',
-                          prefixIcon: Icon(Icons.monitor_weight_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,3}\.?\d{0,1}'),
-                          ),
-                        ],
-                        validator: (v) {
-                          final w = double.tryParse(v?.trim() ?? '');
-                          if (!BiometricCalculator.isValidWeight(w)) {
-                            return '${BiometricCalculator.minWeightKg.toInt()}-${BiometricCalculator.maxWeightKg.toInt()} kg';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // --- Physical Activity Level ---
-                const OnboardingSectionLabel(
-                  label: 'Physical Activity Level (PAL)',
-                ),
-                const SizedBox(height: 8),
-                RadioGroup<ActivityLevel>(
-                  groupValue: _activityLevel,
-                  onChanged: (ActivityLevel? v) {
-                    if (v != null) setState(() => _activityLevel = v);
-                  },
+        body: AmbientGlassBackground(
+          child: Builder(
+            builder: (bodyContext) {
+              final topInset = MediaQuery.paddingOf(bodyContext).top + 12.0;
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(16, topInset, 16, 32),
+                child: Form(
+                  key: _formKey,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final level in ActivityLevel.values)
-                        RadioListTile<ActivityLevel>(
-                          title: Text(level.description),
-                          value: level,
-                          dense: true,
+                      const Center(
+                        child: VirgoLogoMark(size: 56, borderRadius: 16),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Welcome to Virgo',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: -0.3,
                         ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Set up your profile for personalized daily targets.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: secondaryText,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
 
-                // --- Fitness Goal ---
-                const OnboardingSectionLabel(label: 'Goal'),
-                const SizedBox(height: 8),
-                LiquidGlassSegmentedControl<FitnessGoal>(
-                  selectedValue: _goal,
-                  segments: const [
-                    GlassSegment(
-                      value: FitnessGoal.weightGain,
-                      label: 'Muscle',
-                    ),
-                    GlassSegment(
-                      value: FitnessGoal.weightLoss,
-                      label: 'Stamina',
-                    ),
-                    GlassSegment(
-                      value: FitnessGoal.maintenance,
-                      label: 'Balanced',
-                    ),
-                  ],
-                  onValueChanged: (v) => setState(() => _goal = v),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _getGoalDescription(_goal),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
+                      // Single flat Layer-1 card matching Settings -> Biometric Profile
+                      GlassCard(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const OnboardingSectionLabel(label: 'Gender'),
+                            const SizedBox(height: 8),
+                            LiquidGlassSegmentedControl<Gender>(
+                              selectedValue: _gender,
+                              segments: const [
+                                GlassSegment(
+                                  value: Gender.male,
+                                  label: 'Male',
+                                  icon: Icons.male,
+                                ),
+                                GlassSegment(
+                                  value: Gender.female,
+                                  label: 'Female',
+                                  icon: Icons.female,
+                                ),
+                              ],
+                              onValueChanged: (v) =>
+                                  setState(() => _gender = v),
+                            ),
+                            const SizedBox(height: 12),
 
-                // --- Dietary Preferences ---
-                const OnboardingSectionLabel(label: 'Dietary Preferences'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    OnboardingDietChip(
-                      label: 'Halal',
-                      value: 'halal',
-                      selected: _dietaryPreferences,
-                      onChanged: () => setState(() {}),
-                    ),
-                    OnboardingDietChip(
-                      label: 'Vegetarian',
-                      value: 'vegetarian',
-                      selected: _dietaryPreferences,
-                      onChanged: () => setState(() {}),
-                    ),
-                    OnboardingDietChip(
-                      label: 'Lactose Free',
-                      value: 'lactose_free',
-                      selected: _dietaryPreferences,
-                      onChanged: () => setState(() {}),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _ageController,
+                              decoration: const InputDecoration(
+                                labelText: 'Age',
+                                hintText: 'Enter your age (12-100)',
+                                prefixIcon: Icon(Icons.cake_outlined),
+                              ),
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              validator: (v) {
+                                final age = int.tryParse(v?.trim() ?? '');
+                                if (!BiometricCalculator.isValidAge(age)) {
+                                  return '${BiometricCalculator.minAge} - ${BiometricCalculator.maxAge}';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
 
-                // --- User Type (Calculation Standard) ---
-                const OnboardingSectionLabel(label: 'User Type'),
-                const SizedBox(height: 8),
-                LiquidGlassSegmentedControl<CalculationProfile>(
-                  selectedValue: _calculationProfile,
-                  segments: const [
-                    GlassSegment(
-                      value: CalculationProfile.asianStandard,
-                      label: 'Asian',
-                      icon: Icons.location_on_outlined,
-                    ),
-                    GlassSegment(
-                      value: CalculationProfile.globalWho,
-                      label: 'Global',
-                      icon: Icons.public_outlined,
-                    ),
-                    GlassSegment(
-                      value: CalculationProfile.athlete,
-                      label: 'Athlete',
-                      icon: Icons.sports_gymnastics,
-                    ),
-                  ],
-                  onValueChanged: (v) => setState(() {
-                    _calculationProfile = v;
-                    _isAthlete = v == CalculationProfile.athlete;
-                  }),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _getProfileDescription(_calculationProfile),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (_calculationProfile == CalculationProfile.athlete) ...[
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _bodyFatController,
-                    decoration: const InputDecoration(
-                      labelText: 'Body Fat %',
-                      hintText: 'e.g. 18.0',
-                      prefixIcon: Icon(Icons.percent),
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d{0,2}\.?\d{0,1}'),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _heightController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Height (cm)',
+                                      hintText: '80-250',
+                                      prefixIcon: Icon(Icons.height),
+                                    ),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'^\d{0,3}\.?\d{0,1}'),
+                                      ),
+                                    ],
+                                    validator: (v) {
+                                      final h =
+                                          double.tryParse(v?.trim() ?? '');
+                                      if (!BiometricCalculator.isValidHeight(
+                                          h)) {
+                                        return '${BiometricCalculator.minHeightCm.toInt()} - ${BiometricCalculator.maxHeightCm.toInt()}';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _weightController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Weight (kg)',
+                                      hintText: '25-300',
+                                      prefixIcon: Icon(
+                                        Icons.monitor_weight_outlined,
+                                      ),
+                                    ),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'^\d{0,3}\.?\d{0,1}'),
+                                      ),
+                                    ],
+                                    validator: (v) {
+                                      final w =
+                                          double.tryParse(v?.trim() ?? '');
+                                      if (!BiometricCalculator.isValidWeight(
+                                          w)) {
+                                        return '${BiometricCalculator.minWeightKg.toInt()} - ${BiometricCalculator.maxWeightKg.toInt()}';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 16),
+                            const HairlineDivider(),
+                            const SizedBox(height: 16),
+
+                            const Row(
+                              children: [
+                                OnboardingSectionLabel(label: 'Activity Level'),
+                                SizedBox(width: 4),
+                                InfoBubbleButton(
+                                  title: 'Activity Level (PAL)',
+                                  message:
+                                      'Sets your daily calorie baseline and 30-day workout frequency:\n'
+                                      '• Sedentary: little or no exercise (3 days/wk)\n'
+                                      '• Lightly Active: light exercise 1–3 days/wk (4 days/wk)\n'
+                                      '• Moderately Active: moderate exercise 3–5 days/wk (5 days/wk)\n'
+                                      '• Very Active: hard exercise 6–7 days/wk (6 days/wk)',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            RadioGroup<ActivityLevel>(
+                              groupValue: _activityLevel,
+                              onChanged: (ActivityLevel? v) {
+                                if (v != null) {
+                                  setState(() => _activityLevel = v);
+                                }
+                              },
+                              child: Column(
+                                children: [
+                                  for (final level in ActivityLevel.values)
+                                    RadioListTile<ActivityLevel>(
+                                      title: Text(
+                                        _shortActivityLabel(level),
+                                        style: const TextStyle(fontSize: 13.5),
+                                      ),
+                                      value: level,
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+
+                            const Row(
+                              children: [
+                                OnboardingSectionLabel(label: 'Fitness Goal'),
+                                SizedBox(width: 4),
+                                InfoBubbleButton(
+                                  title: 'Fitness Goal',
+                                  message:
+                                      'Adjusts your daily calorie target & macro split:\n'
+                                      '• Muscle: High-protein calorie surplus\n'
+                                      '• Stamina: Endurance calorie & carbohydrate balance\n'
+                                      '• Balanced: 50% Carbs / 25% Protein / 25% Fat',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            LiquidGlassSegmentedControl<FitnessGoal>(
+                              selectedValue: _goal,
+                              segments: const [
+                                GlassSegment(
+                                  value: FitnessGoal.weightGain,
+                                  label: 'Muscle',
+                                ),
+                                GlassSegment(
+                                  value: FitnessGoal.weightLoss,
+                                  label: 'Stamina',
+                                ),
+                                GlassSegment(
+                                  value: FitnessGoal.maintenance,
+                                  label: 'Balanced',
+                                ),
+                              ],
+                              onValueChanged: (v) => setState(() => _goal = v),
+                            ),
+                            const SizedBox(height: 16),
+
+                            const Row(
+                              children: [
+                                OnboardingSectionLabel(
+                                  label: 'Dietary Preferences',
+                                ),
+                                SizedBox(width: 4),
+                                InfoBubbleButton(
+                                  title: 'Dietary Preferences',
+                                  message:
+                                      'Pre-filters meal recommendations and the Meal Picker using your selected dietary tags. You can update these anytime in Settings.',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            DietaryPreferencesSelector(
+                              selectedTags: _dietaryPreferences,
+                              onToggleTag: (tagKey) {
+                                setState(() {
+                                  if (_dietaryPreferences.contains(tagKey)) {
+                                    _dietaryPreferences.remove(tagKey);
+                                  } else {
+                                    _dietaryPreferences.add(tagKey);
+                                  }
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 16),
+
+                            const Row(
+                              children: [
+                                OnboardingSectionLabel(
+                                  label: 'Calculation Profile',
+                                ),
+                                SizedBox(width: 4),
+                                InfoBubbleButton(
+                                  title: 'Calculation Profile',
+                                  message:
+                                      'Selects BMI & metabolism calibration:\n'
+                                      '• Asian: 18.5–22.9 normal BMI cutoffs\n'
+                                      '• Global: 18.5–24.9 WHO normal BMI range\n'
+                                      '• Athlete: Lean-mass calibration with Body Fat %',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            LiquidGlassSegmentedControl<CalculationProfile>(
+                              selectedValue: _calculationProfile,
+                              segments: const [
+                                GlassSegment(
+                                  value: CalculationProfile.asianStandard,
+                                  label: 'Asian',
+                                  icon: Icons.location_on_outlined,
+                                ),
+                                GlassSegment(
+                                  value: CalculationProfile.globalWho,
+                                  label: 'Global',
+                                  icon: Icons.public_outlined,
+                                ),
+                                GlassSegment(
+                                  value: CalculationProfile.athlete,
+                                  label: 'Athlete',
+                                  icon: Icons.fitness_center,
+                                ),
+                              ],
+                              onValueChanged: (v) => setState(() {
+                                _calculationProfile = v;
+                                _isAthlete = v == CalculationProfile.athlete;
+                              }),
+                            ),
+                            if (_calculationProfile ==
+                                CalculationProfile.athlete) ...[
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _bodyFatController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Body Fat % (for Lean Body Mass)',
+                                  hintText: 'e.g. 18.0 (3–60%)',
+                                  prefixIcon: Icon(Icons.percent),
+                                ),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'^\d{0,2}\.?\d{0,1}'),
+                                  ),
+                                ],
+                                validator: (v) {
+                                  if (_calculationProfile !=
+                                      CalculationProfile.athlete) {
+                                    return null;
+                                  }
+                                  final bf = double.tryParse(v?.trim() ?? '');
+                                  if (bf == null || bf < 3 || bf > 60) {
+                                    return 'Enter 3% - 60%';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      MattePressScale(
+                        child: SizedBox(
+                          height: 52,
+                          child: FilledButton.icon(
+                            onPressed: _onSubmit,
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text(
+                              'Get Started',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
-                    validator: (v) {
-                      if (_calculationProfile != CalculationProfile.athlete) {
-                        return null;
-                      }
-                      final bf = double.tryParse(v?.trim() ?? '');
-                      if (bf == null || bf < 3 || bf > 60) {
-                        return 'Body fat must be between 3% and 60%';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-                const SizedBox(height: 24),
-
-                // --- Submit ---
-                FilledButton.icon(
-                  onPressed: _onSubmit,
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text('Get Started'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    textStyle: theme.textTheme.titleMedium,
                   ),
                 ),
-                const SizedBox(height: 32),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
     );
-  }
-
-  String _getGoalDescription(FitnessGoal goal) {
-    switch (goal) {
-      case FitnessGoal.weightGain:
-        return 'High-protein calorie surplus for hypertrophy';
-      case FitnessGoal.weightLoss:
-        return 'Endurance-focused calorie & carbohydrate balance';
-      case FitnessGoal.maintenance:
-        return 'Balanced 50/25/25 macro split for daily health';
-    }
-  }
-
-  String _getProfileDescription(CalculationProfile profile) {
-    switch (profile) {
-      case CalculationProfile.asianStandard:
-        return 'Asian MOH standard (Henry Oxford BMR & 18.5–22.9 BMI cutoffs)';
-      case CalculationProfile.globalWho:
-        return 'Global WHO standard (Mifflin-St Jeor BMR & 18.5–24.9 BMI cutoffs)';
-      case CalculationProfile.athlete:
-        return 'Athlete Lean Mass standard (Katch-McArdle BMR with Body Fat %)';
-    }
   }
 }

@@ -7,6 +7,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/info_bubble_button.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../../settings/models/user_profile.dart';
 import '../models/weight_log.dart';
 import 'macro_adherence_card.dart';
@@ -90,6 +94,9 @@ class MonthSummaryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final eatenDotColor = AppColors.eaten(isDark);
+    final burnedDotColor = AppColors.burned(isDark);
 
     double monthEaten = 0.0;
     double monthBurned = 0.0;
@@ -116,98 +123,101 @@ class MonthSummaryView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
       children: [
-        Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Monthly Activity Grid',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+        GlassCard(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Monthly Activity Grid',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    Text(
-                      DateFormat('MMMM yyyy').format(selectedMonth),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 4),
+                      const InfoBubbleButton(
+                        title: 'Monthly Activity Grid',
+                        message:
+                            'Dots mark days with logged meals or workouts. Tap any day to inspect or manage its records.',
                       ),
+                    ],
+                  ),
+                  Text(
+                    DateFormat('MMMM yyyy').format(selectedMonth),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Tap any day to inspect or edit records.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  WeekdayHeader(label: 'M'),
+                  WeekdayHeader(label: 'T'),
+                  WeekdayHeader(label: 'W'),
+                  WeekdayHeader(label: 'T'),
+                  WeekdayHeader(label: 'F'),
+                  WeekdayHeader(label: 'S'),
+                  WeekdayHeader(label: 'S'),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  childAspectRatio: 1.0,
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 4,
                 ),
-                const SizedBox(height: 12),
+                itemCount: (firstWeekday - 1) + daysInMonth,
+                itemBuilder: (context, index) {
+                  if (index < firstWeekday - 1) {
+                    return const SizedBox();
+                  }
+                  final dayNum = index - (firstWeekday - 1) + 1;
+                  final dayDate = DateTime(
+                    selectedMonth.year,
+                    selectedMonth.month,
+                    dayNum,
+                  );
+                  final now = DateTime.now();
+                  final isToday = now.year == dayDate.year &&
+                      now.month == dayDate.month &&
+                      now.day == dayDate.day;
 
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    WeekdayHeader(label: 'M'),
-                    WeekdayHeader(label: 'T'),
-                    WeekdayHeader(label: 'W'),
-                    WeekdayHeader(label: 'T'),
-                    WeekdayHeader(label: 'F'),
-                    WeekdayHeader(label: 'S'),
-                    WeekdayHeader(label: 'S'),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                  final summary = summaryMap[dayNum];
+                  final hasFood = (summary?.caloriesEaten ?? 0) > 0;
+                  final hasWorkout = (summary?.caloriesBurned ?? 0) > 0;
+                  final cellRadius = BorderRadius.circular(10);
 
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    childAspectRatio: 1.0,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 4,
-                  ),
-                  itemCount: (firstWeekday - 1) + daysInMonth,
-                  itemBuilder: (context, index) {
-                    if (index < firstWeekday - 1) {
-                      return const SizedBox();
-                    }
-                    final dayNum = index - (firstWeekday - 1) + 1;
-                    final dayDate = DateTime(
-                      selectedMonth.year,
-                      selectedMonth.month,
-                      dayNum,
-                    );
-                    final now = DateTime.now();
-                    final isToday = now.year == dayDate.year &&
-                        now.month == dayDate.month &&
-                        now.day == dayDate.day;
-
-                    final summary = summaryMap[dayNum];
-                    final hasFood = (summary?.caloriesEaten ?? 0) > 0;
-                    final hasWorkout = (summary?.caloriesBurned ?? 0) > 0;
-
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(8),
+                  return MattePressScale(
+                    child: InkWell(
+                      borderRadius: cellRadius,
                       onTap: () => onDayTapped(dayDate),
                       child: Container(
                         decoration: BoxDecoration(
                           color: isToday
-                              ? colorScheme.primary.withValues(alpha: 0.12)
-                              : colorScheme.surfaceContainerHighest.withValues(
-                                  alpha: 0.16,
-                                ),
-                          borderRadius: BorderRadius.circular(8),
+                              ? colorScheme.primary.withValues(alpha: 0.14)
+                              : AppColors.well(isDark),
+                          borderRadius: cellRadius,
                           border: isToday
-                              ? Border.all(color: colorScheme.primary)
+                              ? Border.all(
+                                  color: colorScheme.primary
+                                      .withValues(alpha: 0.45),
+                                  width: 0.75,
+                                )
                               : null,
                         ),
                         child: Column(
@@ -217,6 +227,8 @@ class MonthSummaryView extends StatelessWidget {
                               '$dayNum',
                               style: TextStyle(
                                 fontSize: 11,
+                                fontFeatures: AppColors.tabularFigures,
+                                color: isToday ? colorScheme.primary : null,
                                 fontWeight: isToday
                                     ? FontWeight.bold
                                     : FontWeight.w500,
@@ -230,8 +242,8 @@ class MonthSummaryView extends StatelessWidget {
                                   Container(
                                     width: 5,
                                     height: 5,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFF4ADE80),
+                                    decoration: BoxDecoration(
+                                      color: eatenDotColor,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -241,8 +253,8 @@ class MonthSummaryView extends StatelessWidget {
                                   Container(
                                     width: 5,
                                     height: 5,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFFB923C),
+                                    decoration: BoxDecoration(
+                                      color: burnedDotColor,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -251,82 +263,76 @@ class MonthSummaryView extends StatelessWidget {
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
 
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ChartLegend(
-                      color: Color(0xFFF59E0B),
-                      label: 'Nutrition Logged',
-                    ),
-                    SizedBox(width: 16),
-                    ChartLegend(
-                      color: Color(0xFFFF5A5F),
-                      label: 'Workout Burned',
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ChartLegend(
+                    color: eatenDotColor,
+                    label: 'Nutrition Logged',
+                  ),
+                  const SizedBox(width: 16),
+                  ChartLegend(
+                    color: burnedDotColor,
+                    label: 'Workout Burned',
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
 
-        Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Monthly Totals',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+        GlassCard(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Monthly Totals',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: StatItem(
+                      label: 'Consumed',
+                      value: '${monthEaten.toStringAsFixed(0)} kcal',
+                      color: AppColors.eaten(isDark),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatItem(
-                        label: 'Consumed',
-                        value: '${monthEaten.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFFF59E0B),
-                      ),
+                  Expanded(
+                    child: StatItem(
+                      label: 'Burned',
+                      value: '${monthBurned.toStringAsFixed(0)} kcal',
+                      color: AppColors.burned(isDark),
                     ),
-                    Expanded(
-                      child: StatItem(
-                        label: 'Burned',
-                        value: '${monthBurned.toStringAsFixed(0)} kcal',
-                        color: const Color(0xFFFF5A5F),
-                      ),
+                  ),
+                  Expanded(
+                    child: StatItem(
+                      label: 'Active Days',
+                      value: '$activeDays days',
+                      color: AppColors.target(isDark),
                     ),
-                    Expanded(
-                      child: StatItem(
-                        label: 'Active Days',
-                        value: '$activeDays days',
-                        color: const Color(0xFF34D399),
-                      ),
+                  ),
+                  Expanded(
+                    child: StatItem(
+                      label: 'Workouts',
+                      value: '$workoutDays days',
+                      color: AppColors.burned(isDark),
                     ),
-                    Expanded(
-                      child: StatItem(
-                        label: 'Workouts',
-                        value: '$workoutDays days',
-                        color: const Color(0xFFFF5A5F),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),

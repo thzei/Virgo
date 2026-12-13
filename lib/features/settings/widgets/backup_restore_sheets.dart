@@ -11,6 +11,8 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/utils/backup_service.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 
 /// Opens the post-export modal sheet allowing SAF folder saving or sharing.
 void showExportSuccessModal({
@@ -24,37 +26,22 @@ void showExportSuccessModal({
 
   showModalBottomSheet<void>(
     context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
     builder: (ctx) {
       return StatefulBuilder(
         builder: (ctx, setModalState) {
-          final bottomInset = MediaQuery.of(ctx).viewPadding.bottom;
-          return SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset + 16),
+          return MatteFrostedSheet(
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
                   const Row(
                     children: [
                       Icon(
                         Icons.check_circle,
-                        color: Color(0xFF4ADE80),
+                        color: Color(0xFF34D399),
                         size: 28,
                       ),
                       SizedBox(width: 10),
@@ -68,15 +55,9 @@ void showExportSuccessModal({
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Container(
+                  GlassCard(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    borderRadius: BorderRadius.circular(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -115,55 +96,59 @@ void showExportSuccessModal({
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton.icon(
-                          icon: const Icon(
-                            Icons.folder_open_rounded,
-                            size: 16,
-                          ),
-                          label: const Text('Choose Folder / Save'),
-                          onPressed: () async {
-                            final jsonStr = await file.readAsString();
-                            final chosenPath =
-                                await BackupService.saveToUserChosenFolder(
-                              fileName: fileName,
-                              jsonString: jsonStr,
-                            );
-                            setModalState(() {
-                              savedDisplayPath = chosenPath;
-                            });
-                            if (isMounted() && context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Backup saved to $chosenPath',
-                                  ),
-                                ),
+                        child: MattePressScale(
+                          child: FilledButton.icon(
+                            icon: const Icon(
+                              Icons.folder_open_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('Choose Folder / Save'),
+                            onPressed: () async {
+                              final jsonStr = await file.readAsString();
+                              final chosenPath =
+                                  await BackupService.saveToUserChosenFolder(
+                                fileName: fileName,
+                                jsonString: jsonStr,
                               );
-                            }
-                          },
+                              setModalState(() {
+                                savedDisplayPath = chosenPath;
+                              });
+                              if (isMounted() && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Backup saved to $chosenPath',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.share, size: 16),
-                          label: const Text('Share / Send File'),
-                          onPressed: () async {
-                            Navigator.of(ctx).pop();
-                            await SharePlus.instance.share(
-                              ShareParams(
-                                files: [
-                                  XFile(
-                                    file.path,
-                                    mimeType: 'application/json',
-                                  ),
-                                ],
-                                subject: 'Virgo Fitness Backup ($fileName)',
-                                text:
-                                    'Virgo Fitness and Diet Tracker offline backup JSON.',
-                              ),
-                            );
-                          },
+                        child: MattePressScale(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.share, size: 16),
+                            label: const Text('Share / Send File'),
+                            onPressed: () async {
+                              Navigator.of(ctx).pop();
+                              await SharePlus.instance.share(
+                                ShareParams(
+                                  files: [
+                                    XFile(
+                                      file.path,
+                                      mimeType: 'application/json',
+                                    ),
+                                  ],
+                                  subject: 'Virgo Fitness Backup ($fileName)',
+                                  text:
+                                      'Virgo Fitness and Diet Tracker offline backup JSON.',
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ],
@@ -207,76 +192,44 @@ Future<void> showRestoreBackupModal({
 
   await showModalBottomSheet<void>(
     context: context,
+    backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) {
-      final bottomInset = MediaQuery.of(ctx).viewPadding.bottom;
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + bottomInset + 16,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(ctx).colorScheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: MatteFrostedSheet(
+          maxHeightFraction: 0.80,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Restore Virgo Data',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Restore from a file on your device or a previously saved backup.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Restore Virgo Data',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Restore from a file on your device or a previously saved backup.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
 
-                  // Option 1: Pick external .json file via FilePicker
-                  Card(
-                    elevation: 0,
-                    color: Theme.of(ctx)
-                        .colorScheme
-                        .primaryContainer
-                        .withValues(alpha: 0.20),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: Theme.of(ctx)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.39),
-                      ),
-                    ),
+                // Option 1: Pick external .json file via FilePicker
+                MattePressScale(
+                  child: GlassCard(
+                    padding: EdgeInsets.zero,
+                    borderRadius: BorderRadius.circular(16),
+                    borderColor: Theme.of(ctx).colorScheme.primary,
                     child: ListTile(
                       leading: CircleAvatar(
-                        backgroundColor:
-                            Theme.of(ctx).colorScheme.primaryContainer,
+                        backgroundColor: Theme.of(ctx)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.16),
                         child: Icon(
                           Icons.folder_open,
                           color: Theme.of(ctx).colorScheme.primary,
@@ -319,39 +272,38 @@ Future<void> showRestoreBackupModal({
                       },
                     ),
                   ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
 
-                  // Option 2: Locally Saved Backups
-                  if (localBackups.isNotEmpty) ...[
-                    Row(
-                      children: [
-                        const Icon(Icons.history, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Locally Saved Backups (${localBackups.length})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
+                // Option 2: Locally Saved Backups
+                if (localBackups.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const Icon(Icons.history, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Locally Saved Backups (${localBackups.length})',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ...localBackups.take(5).map((file) {
-                      final name =
-                          file.path.split(Platform.pathSeparator).last;
-                      final modDate = file.lastModifiedSync();
-                      final dateStr =
-                          DateFormat('yyyy-MM-dd HH:mm').format(modDate);
-                      final sizeKb =
-                          (file.lengthSync() / 1024).toStringAsFixed(1);
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ...localBackups.take(5).map((file) {
+                    final name = file.path.split(Platform.pathSeparator).last;
+                    final modDate = file.lastModifiedSync();
+                    final dateStr =
+                        DateFormat('yyyy-MM-dd HH:mm').format(modDate);
+                    final sizeKb =
+                        (file.lengthSync() / 1024).toStringAsFixed(1);
 
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        elevation: 0.5,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GlassCard(
+                        padding: EdgeInsets.zero,
+                        borderRadius: BorderRadius.circular(14),
                         child: ListTile(
                           dense: true,
                           title: Text(
@@ -385,51 +337,49 @@ Future<void> showRestoreBackupModal({
                             },
                           ),
                         ),
-                      );
-                    }),
-                    const SizedBox(height: 12),
-                  ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                ],
 
-                  // Option 3: Manual JSON Text Paste
-                  Theme(
-                    data: Theme.of(ctx)
-                        .copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Or paste JSON string manually',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                // Option 3: Manual JSON Text Paste
+                Theme(
+                  data: Theme.of(ctx).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Or paste JSON string manually',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    children: [
+                      TextField(
+                        controller: textController,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          hintText: 'Paste valid Virgo backup JSON here...',
                         ),
                       ),
-                      children: [
-                        TextField(
-                          controller: textController,
-                          maxLines: 4,
-                          decoration: const InputDecoration(
-                            hintText:
-                                'Paste valid Virgo backup JSON here...',
-                          ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonal(
+                          onPressed: () async {
+                            final text = textController.text.trim();
+                            if (text.isEmpty) return;
+                            Navigator.of(ctx).pop();
+                            await onRestoreJson(text);
+                          },
+                          child: const Text('Restore from Paste'),
                         ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonal(
-                            onPressed: () async {
-                              final text = textController.text.trim();
-                              if (text.isEmpty) return;
-                              Navigator.of(ctx).pop();
-                              await onRestoreJson(text);
-                            },
-                            child: const Text('Restore from Paste'),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../../meals/providers/daily_log_provider.dart';
 import '../models/activity.dart';
 import '../providers/activity_provider.dart';
@@ -46,7 +48,6 @@ Future<void> showCustomActivitySheet({
           final theme = Theme.of(sheetCtx);
           final colorScheme = theme.colorScheme;
           final isDark = theme.brightness == Brightness.dark;
-          final bottomInset = MediaQuery.of(sheetCtx).viewPadding.bottom;
 
           double met = 5.0;
           if (intensity == 'Light') met = 3.0;
@@ -57,65 +58,45 @@ Future<void> showCustomActivitySheet({
           final autoKcal = (met * 3.5 * userWeightKg / 200.0) * duration;
           final burnColor = AppColors.burned(isDark);
 
-          return SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF12151E).withValues(alpha: 0.96)
-                      : const Color(0xFFFFFFFF).withValues(alpha: 0.96),
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset + 16),
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: colorScheme.outlineVariant,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
+            ),
+            child: MatteFrostedSheet(
+              maxHeightFraction: 0.85,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.fitness_center,
+                                color: colorScheme.primary,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Custom Activity',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.fitness_center,
-                                  color: colorScheme.primary,
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Custom Activity',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close, size: 20),
-                              onPressed: () => Navigator.of(sheetCtx).pop(),
-                            ),
-                          ],
-                        ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: () => Navigator.of(sheetCtx).pop(),
+                          ),
+                        ],
+                      ),
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: nameController,
@@ -360,16 +341,19 @@ Future<void> showCustomActivitySheet({
                         Row(
                           children: [
                             Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.of(sheetCtx).pop(),
-                                child: const Text('Cancel'),
+                              child: MattePressScale(
+                                child: OutlinedButton(
+                                  onPressed: () => Navigator.of(sheetCtx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: FilledButton.icon(
-                                icon: const Icon(Icons.check, size: 16),
-                                label: const Text('Log Workout'),
+                              child: MattePressScale(
+                                child: FilledButton.icon(
+                                  icon: const Icon(Icons.check, size: 16),
+                                  label: const Text('Log Workout'),
                                 onPressed: () async {
                                   if (!formKey.currentState!.validate()) {
                                     return;
@@ -440,6 +424,7 @@ Future<void> showCustomActivitySheet({
                                 },
                               ),
                             ),
+                            ),
                           ],
                         ),
                       ],
@@ -447,9 +432,8 @@ Future<void> showCustomActivitySheet({
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
       );
     },
   );

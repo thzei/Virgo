@@ -1,15 +1,17 @@
-/// Role in Architecture: Presentation UI — Dashboard Biometrics Card
+/// Role in Architecture: Presentation UI — Dashboard Biometrics Strip
 ///
-/// What it does: Displays the user's BMI badge (Asian MOH or WHO range), BMR
-/// resting burn, TDEE baseline, and an info shortcut to the Health Guide.
+/// What it does: Displays BMI, BMR, and TDEE side-by-side in a sleek single-row
+/// 3-column stat bar with vertical hairlines and an info link to HealthGuide.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/biometric_calculator.dart';
+import '../../../core/widgets/glass_card.dart';
 import '../../settings/health_guide_screen.dart';
 
-/// Card summarizing BMI status, resting burn (BMR), and daily baseline (TDEE).
+/// Compact 3-column Layer-1 stat bar summarizing BMI, BMR, and TDEE.
 class BiometricSummaryCard extends StatelessWidget {
   final double bmi;
   final BmiCategory bmiCategory;
@@ -42,159 +44,193 @@ class BiometricSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final bmiColor = _getBmiColor(bmiCategory, isDark);
+    final intFmt = NumberFormat('#,##0');
 
-    return Card(
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Biometrics',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                tooltip: 'Health & Calculation Guide',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const HealthGuideScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Biometrics',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                      'BMI',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: const Icon(Icons.info_outline, size: 18),
-                      tooltip: 'Health & Calculation Guide',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const HealthGuideScreen(),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            bmi.toStringAsFixed(1),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              fontFeatures: AppColors.tabularFigures,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
-                        );
-                      },
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: bmiColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              bmiCategory.label,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: bmiColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bmiColor.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'BMI ${bmi.toStringAsFixed(1)} • ${bmiCategory.label}',
-                      style: TextStyle(
-                        color: bmiColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+              ),
+              _VerticalHairline(isDark: isDark),
+              Expanded(
+                flex: 3,
+                child: _CompactMetricColumn(
+                  label: 'BMR',
+                  value: intFmt.format(bmr.round()),
+                  unit: 'kcal',
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: MetricTile(
-                    label: 'BMR',
-                    value: '${bmr.toStringAsFixed(0)} kcal',
-                    subtitle: 'Resting Burn',
-                    icon: Icons.favorite_rounded,
-                    color: const Color(0xFFFB7185),
-                  ),
+              ),
+              _VerticalHairline(isDark: isDark),
+              Expanded(
+                flex: 3,
+                child: _CompactMetricColumn(
+                  label: 'TDEE',
+                  value: intFmt.format(tdee.round()),
+                  unit: 'kcal',
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MetricTile(
-                    label: 'TDEE',
-                    value: '${tdee.toStringAsFixed(0)} kcal',
-                    subtitle: 'Daily Baseline',
-                    icon: Icons.bolt_rounded,
-                    color: const Color(0xFFFBBF24),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Highlight tile showing one biometric metric (BMR or TDEE) with icon.
-class MetricTile extends StatelessWidget {
+class _VerticalHairline extends StatelessWidget {
+  final bool isDark;
+
+  const _VerticalHairline({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 0.75,
+      height: 32,
+      margin: const EdgeInsets.symmetric(horizontal: 10),
+      color: AppColors.hairline(isDark),
+    );
+  }
+}
+
+class _CompactMetricColumn extends StatelessWidget {
   final String label;
   final String value;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
+  final String unit;
 
-  const MetricTile({
-    super.key,
+  const _CompactMetricColumn({
     required this.label,
     required this.value,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
+    required this.unit,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest
-            .withValues(alpha: 0.39),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final colorScheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 4),
               Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                value,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: AppColors.tabularFigures,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Text(
+                unit,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 10,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 10,
-              color: theme.colorScheme.outline,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

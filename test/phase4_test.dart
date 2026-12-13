@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/database/database_helper.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/backup_service.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/biometric_calculator.dart';
+import 'package:virgo_fitness_and_diet_tracker/core/widgets/metaball_nav_bar.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
@@ -13,6 +14,7 @@ import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_pro
 import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/user_profile_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/summary/models/weight_log.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/summary/summary_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/summary/widgets/weight_tracking_card.dart';
 import 'package:virgo_fitness_and_diet_tracker/main.dart';
 
 void main() {
@@ -271,20 +273,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify all 5 navigation destinations exist
-      expect(find.text('Dashboard'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
       expect(find.text('Meals'), findsOneWidget);
-      expect(find.text('Workouts'), findsOneWidget);
-      expect(find.text('Summary'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Train'), findsOneWidget);
+      expect(find.text('Stats'), findsOneWidget);
+      final settingsNavTab = find.descendant(
+        of: find.byType(MetaballNavBar),
+        matching: find.text('Settings'),
+      );
+      expect(settingsNavTab, findsOneWidget);
 
       // Tap on Settings tab (index 4)
-      await tester.tap(find.text('Settings'));
+      await tester.tap(settingsNavTab);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Settings & Backup'), findsOneWidget);
+      expect(find.text('Biometric Profile'), findsOneWidget);
 
-      // Tap on Workouts tab (index 2)
-      await tester.tap(find.text('Workouts'));
+      // Tap on Train tab (index 2)
+      await tester.tap(find.text('Train'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Log Exercise'), findsOneWidget);
@@ -368,6 +374,54 @@ void main() {
       // Cancel dialog
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('WeightTrackingCard matches Dashboard BMI status for Global WHO vs Asian profiles', (tester) async {
+      // 74.0 kg @ 175 cm -> BMI 24.2
+      // Global WHO: Normal (18.5-24.9), Asian Standard: Overweight (23.0-27.4)
+      const weightLogs = [WeightLog(id: 1, date: '2026-10-18', weightKg: 74.0)];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WeightTrackingCard(
+              weightLogs: weightLogs,
+              profile: const UserProfile(
+                gender: Gender.male,
+                age: 26,
+                heightCm: 175.0,
+                weightKg: 74.0,
+                calculationProfile: CalculationProfile.globalWho,
+              ),
+              onLogWeightPressed: () {},
+              onDeleteWeight: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('24.2'), findsOneWidget);
+      expect(find.text('Normal'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WeightTrackingCard(
+              weightLogs: weightLogs,
+              profile: const UserProfile(
+                gender: Gender.male,
+                age: 26,
+                heightCm: 175.0,
+                weightKg: 74.0,
+                calculationProfile: CalculationProfile.asianStandard,
+              ),
+              onLogWeightPressed: () {},
+              onDeleteWeight: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('24.2'), findsOneWidget);
+      expect(find.text('Overweight'), findsOneWidget);
     });
   });
 }

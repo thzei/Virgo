@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/biometric_calculator.dart';
 import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../../meals/providers/daily_log_provider.dart';
 import '../../settings/providers/user_profile_provider.dart';
 import '../models/activity.dart';
@@ -104,10 +105,8 @@ class _ExerciseLogSheetState extends ConsumerState<ExerciseLogSheet> {
 
     final updated = await showModalBottomSheet<Activity>(
       context: context,
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (_) => EditExerciseSheet(
         activity: _activity,
         currentMode: _mode,
@@ -214,25 +213,21 @@ class _ExerciseLogSheetState extends ConsumerState<ExerciseLogSheet> {
 
     final fatBurnedGrams =
         BiometricCalculator.calculateFatBurnedGrams(totalCaloriesBurned);
-    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
-
     final burnColor = AppColors.burned(isDark);
     final durationColor = AppColors.carbs(isDark);
     final fatBurnColor = AppColors.fat(isDark);
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + bottomInset + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: MatteFrostedSheet(
+        maxHeightFraction: 0.85,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -380,66 +375,69 @@ class _ExerciseLogSheetState extends ConsumerState<ExerciseLogSheet> {
 
             const SizedBox(height: 20),
 
-            FilledButton.icon(
-              icon: const Icon(Icons.check),
-              label: Text(
-                'Log Workout (${totalCaloriesBurned.toStringAsFixed(0)} kcal)',
-              ),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              onPressed: () async {
-                final loggedWeightKg =
-                    !_isYogaOrMobility && _mode == ExerciseMode.strength
-                        ? (isBodyweight
-                            ? double.parse(profileWeightKg.toStringAsFixed(1))
-                            : _weightLiftedKg)
-                        : null;
+            MattePressScale(
+              child: FilledButton.icon(
+                icon: const Icon(Icons.check),
+                label: Text(
+                  'Log Workout (${totalCaloriesBurned.toStringAsFixed(0)} kcal)',
+                ),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                onPressed: () async {
+                  final loggedWeightKg =
+                      !_isYogaOrMobility && _mode == ExerciseMode.strength
+                          ? (isBodyweight
+                              ? double.parse(profileWeightKg.toStringAsFixed(1))
+                              : _weightLiftedKg)
+                          : null;
 
-                await ref.read(dailyLogProvider.notifier).addActivityLog(
-                      itemId: activity.id,
-                      name: activity.name,
-                      durationMinutes: workoutDurationMinutes,
-                      caloriesBurned: totalCaloriesBurned,
-                      exerciseMode: _mode.name,
-                      distanceKm: !_isYogaOrMobility &&
-                              _mode == ExerciseMode.distance
-                          ? _distanceKm
-                          : null,
-                      setsCount: !_isYogaOrMobility &&
-                              _mode == ExerciseMode.strength
-                          ? _sets
-                          : null,
-                      repsCount: !_isYogaOrMobility &&
-                              _mode == ExerciseMode.strength
-                          ? _reps
-                          : null,
-                      weightLiftedKg: loggedWeightKg,
-                      roundsCount: !_isYogaOrMobility &&
-                              _mode == ExerciseMode.rounds &&
-                              !_isJumpRope
-                          ? _roundsCount
-                          : null,
-                      skipsCount: !_isYogaOrMobility &&
-                              _mode == ExerciseMode.rounds &&
-                              _isJumpRope
-                          ? _skipsCount
-                          : null,
-                    );
+                  await ref.read(dailyLogProvider.notifier).addActivityLog(
+                        itemId: activity.id,
+                        name: activity.name,
+                        durationMinutes: workoutDurationMinutes,
+                        caloriesBurned: totalCaloriesBurned,
+                        exerciseMode: _mode.name,
+                        distanceKm: !_isYogaOrMobility &&
+                                _mode == ExerciseMode.distance
+                            ? _distanceKm
+                            : null,
+                        setsCount: !_isYogaOrMobility &&
+                                _mode == ExerciseMode.strength
+                            ? _sets
+                            : null,
+                        repsCount: !_isYogaOrMobility &&
+                                _mode == ExerciseMode.strength
+                            ? _reps
+                            : null,
+                        weightLiftedKg: loggedWeightKg,
+                        roundsCount: !_isYogaOrMobility &&
+                                _mode == ExerciseMode.rounds &&
+                                !_isJumpRope
+                            ? _roundsCount
+                            : null,
+                        skipsCount: !_isYogaOrMobility &&
+                                _mode == ExerciseMode.rounds &&
+                                _isJumpRope
+                            ? _skipsCount
+                            : null,
+                      );
 
-                if (context.mounted) {
-                  Navigator.of(context).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Logged ${activity.name} (${totalCaloriesBurned.toStringAsFixed(0)} kcal burned)',
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Logged ${activity.name} (${totalCaloriesBurned.toStringAsFixed(0)} kcal burned)',
+                        ),
                       ),
-                    ),
-                  );
-                }
-              },
+                    );
+                  }
+                },
+              ),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -474,6 +472,7 @@ class _WorkoutStatColumn extends StatelessWidget {
               color: color,
               fontSize: 20,
               fontWeight: FontWeight.bold,
+              fontFeatures: AppColors.tabularFigures,
             ),
           ),
         ),

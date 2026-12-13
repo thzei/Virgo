@@ -1,16 +1,24 @@
 /// Role in Architecture: Core Shared UI / Background Canvas
-/// What it does: Renders Virgo's static ambient Liquid Glass canvas (Obsidian Dark
-/// or Warm Light) with soft Sunset Tangerine and Warm Amber radial glows.
+/// What it does: Renders Virgo's solid Layer-0 neutral background canvas
+/// (True Neutral Carbon #111112 in dark mode, Warm Stone #F5F4F1 in light mode).
 library;
 
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-/// Ambient canvas background for Apple Liquid Glass architecture:
-/// - Dark: Obsidian Charcoal (#12141C) with top-right Sunset Tangerine & bottom-left Warm Amber glows
-/// - Light: Warm Off-White (#F3EFEA) with soft warm glows
+class _AmbientScope extends InheritedWidget {
+  const _AmbientScope({required super.child});
+
+  @override
+  bool updateShouldNotify(covariant _AmbientScope oldWidget) => false;
+}
+
+/// Solid neutral Layer-0 canvas background:
+/// - Dark: True Neutral Carbon (#111112)
+/// - Light: Warm Stone (#F5F4F1)
 ///
-/// Keeping this background static behind scrollable lists avoids GPU blur lag on Android.
+/// Zero purple casts and zero decorative background blobs so Layer-1 matte
+/// cards and floating frosted overlays read with calm flagship clarity.
 class AmbientGlassBackground extends StatelessWidget {
   final Widget child;
 
@@ -19,67 +27,27 @@ class AmbientGlassBackground extends StatelessWidget {
     required this.child,
   });
 
+  /// Returns true if an ancestor [AmbientGlassBackground] is already mounted
+  /// in the current widget subtree.
+  static bool hasAncestor(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_AmbientScope>() != null;
+  }
+
+  /// Wraps [child] in an [AmbientGlassBackground] only when none exists above
+  /// [context], preventing redundant background layers while keeping pushed routes clean.
+  static Widget wrapIfNeeded(BuildContext context, {required Widget child}) {
+    return hasAncestor(context) ? child : AmbientGlassBackground(child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseCanvas = isDark ? AppColors.darkCanvas : AppColors.lightCanvas;
 
-    return Stack(
-      children: [
-        // Layer 0: Base Canvas Color
-        Positioned.fill(
-          child: ColoredBox(color: baseCanvas),
-        ),
-
-        // Radial Light Glow 1: Top-Right Sunset Tangerine
-        Positioned(
-          top: -90,
-          right: -90,
-          width: 340,
-          height: 340,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.focusBorderDark.withValues(
-                      alpha: isDark ? 0.14 : 0.10,
-                    ),
-                    AppColors.focusBorderDark.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Radial Light Glow 2: Bottom-Left Warm Amber
-        Positioned(
-          bottom: 50,
-          left: -70,
-          width: 300,
-          height: 300,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.eatenDark.withValues(
-                      alpha: isDark ? 0.10 : 0.08,
-                    ),
-                    AppColors.eatenDark.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Content Layer
-        Positioned.fill(child: child),
-      ],
+    return _AmbientScope(
+      child: ColoredBox(
+        color: AppColors.canvas(isDark),
+        child: child,
+      ),
     );
   }
 }

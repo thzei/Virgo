@@ -421,6 +421,9 @@ class DatabaseHelper {
       UPDATE activities SET category = 'Sports' WHERE LOWER(category) IN ('sports', 'hiit');
     ''');
     await db.execute('''
+      UPDATE activities SET category = 'Yoga & Mobility' WHERE LOWER(category) = 'yoga & mobility';
+    ''');
+    await db.execute('''
       UPDATE activities SET is_bodyweight = 1
       WHERE LOWER(category) IN ('calisthenics', 'yoga & mobility')
          OR LOWER(name) LIKE '%bodyweight%'
@@ -975,6 +978,22 @@ class DatabaseHelper {
       whereArgs: args,
       orderBy: 'name ASC',
     );
+    return res.map(Activity.fromMap).toList(growable: false);
+  }
+
+  /// Retrieves the distinct most recently logged activities up to [limit].
+  Future<List<Activity>> getRecentActivities({int limit = 10}) async {
+    final db = await database;
+    final res = await db.rawQuery('''
+      SELECT a.*, MAX(dl.id) as max_log_id
+      FROM daily_logs dl
+      JOIN activities a
+        ON (dl.item_id = a.id OR LOWER(dl.name) = LOWER(a.name))
+      WHERE dl.type = 'activity'
+      GROUP BY a.id
+      ORDER BY max_log_id DESC
+      LIMIT ?
+    ''', [limit]);
     return res.map(Activity.fromMap).toList(growable: false);
   }
 

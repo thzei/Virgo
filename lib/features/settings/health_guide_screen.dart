@@ -5,6 +5,8 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/matte_frosted_app_bar.dart';
 import 'widgets/health_guide_cards.dart';
 
 /// Comprehensive Health & Calculation Guide inspired by Samsung Health and Mi Fitness.
@@ -19,64 +21,61 @@ class HealthGuideScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Health & Calculation Guide'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        children: [
-          // Top Science Header Banner
-          Container(
-            padding: const EdgeInsets.all(16.0),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colorScheme.primaryContainer,
-                  colorScheme.surfaceContainerHighest,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: colorScheme.primary,
-                  child: const Icon(
-                    Icons.menu_book,
-                    color: Colors.white,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Science-Backed Fitness Engine',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onPrimaryContainer,
+    return MatteScrollHost(
+      builder: (context, isScrolled) => Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: MatteFrostedAppBar(
+          isScrolled: isScrolled,
+          title: const Text('Health & Calculation Guide'),
+        ),
+        body: AmbientGlassBackground(
+          child: Builder(
+            builder: (bodyContext) {
+              final topInset = MediaQuery.paddingOf(bodyContext).top + 12.0;
+              return ListView(
+                padding: EdgeInsets.fromLTRB(16, topInset, 16, 24),
+                children: [
+                  // Top Science Header Banner
+                  GlassCard(
+                    borderColor: colorScheme.primary,
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: colorScheme.primary,
+                          child: const Icon(
+                            Icons.menu_book,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Learn how Virgo personalizes your calorie targets, calculation profiles, and workout burns.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Science-Backed Fitness Engine',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Learn how Virgo personalizes your calorie targets, calculation profiles, and workout burns.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
           // 1. BMR & TDEE
           const GuideCard(
@@ -331,6 +330,10 @@ class HealthGuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

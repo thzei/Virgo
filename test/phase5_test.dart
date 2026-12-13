@@ -324,7 +324,7 @@ void main() {
   });
 
   group('Phase 5 - UI Component Rendering Tests', () {
-    testWidgets('DashboardScreen renders all 5 Samsung Health meal slots', (
+    testWidgets('DashboardScreen renders unified horizontal Energy & Nutrition card without duplicate meal slots', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 3600);
@@ -374,19 +374,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify all 5 slots are rendered
-      expect(find.text('Breakfast'), findsOneWidget);
-      expect(find.text('Lunch'), findsOneWidget);
-      expect(find.text('Afternoon Snack'), findsOneWidget);
-      expect(find.text('Dinner'), findsOneWidget);
-      expect(find.text('Late Snack'), findsOneWidget);
+      // Duplicate 5 meal slots belong on Meals tab, NOT Dashboard
+      expect(find.text('Breakfast'), findsNothing);
+      expect(find.text('Afternoon Snack'), findsNothing);
+      expect(find.text('Late Snack'), findsNothing);
 
-      // Verify slot subtotal and clean BMI pill
+      // Verify unified Energy & Nutrition readout and compact Biometrics strip
+      expect(find.text('Daily Calorie Summary'), findsOneWidget);
       expect(find.text('300 kcal'), findsOneWidget);
-      expect(find.textContaining('BMI'), findsOneWidget);
+      expect(find.text('Macro Breakdown'), findsOneWidget);
+      expect(find.textContaining('BMI'), findsAtLeastNWidgets(1));
     });
 
-    testWidgets('LogMealScreen renders 5 meal slot cards and opens food search', (
+    testWidgets('LogMealScreen renders 5 meal slot cards and Recent category in FoodSearchScreen', (
       tester,
     ) async {
       final container = ProviderContainer(
@@ -400,6 +400,9 @@ void main() {
                 weightKg: 52.0,
               ),
             ),
+          ),
+          dailyLogProvider.overrideWith(
+            () => _MockDailyLogNotifier(const DailyLogState(logs: [])),
           ),
           recentFoodsProvider.overrideWith(
             (ref) => Future.value([
@@ -433,17 +436,29 @@ void main() {
       expect(find.text('Dinner'), findsOneWidget);
       expect(find.text('Late Snack'), findsOneWidget);
 
-      // Verify search input neutral phrasing
-      expect(find.text('Search Verified Food Library...'), findsOneWidget);
+      // Verify compact subtitle format without Rec: and short search hint
+      expect(find.textContaining('06:00–10:30 • '), findsOneWidget);
+      expect(find.textContaining('Rec:'), findsNothing);
+      expect(find.text('Search foods...'), findsOneWidget);
 
-      // Tapping Add opens FoodSearchScreen with Recent Foods
+      // Tapping Add opens FoodSearchScreen with Recommended | Recent | All toggle
       await tester.tap(find.text('Add').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Verify recent foods chip inside FoodSearchScreen
-      expect(find.text('Recent Foods'), findsOneWidget);
-      expect(find.text('Nasi Lemak (400 kcal)'), findsOneWidget);
+      expect(find.text('Recent'), findsOneWidget);
+      await tester.tap(find.text('Recent'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nasi Lemak'), findsOneWidget);
+
+      // 1-tap '+' quick log directly logs 1.0x and shows Undo toast
+      await tester.tap(find.byIcon(Icons.add_circle).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(dailyLogProvider).foodCount, equals(1));
+      expect(find.text('Logged Nasi Lemak'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
     });
   });
 }
@@ -462,4 +477,39 @@ class _MockDailyLogNotifier extends DailyLogNotifier {
 
   @override
   DailyLogState build() => initial;
+
+  @override
+  Future<int> addFoodLog({
+    required int? itemId,
+    required String name,
+    required double quantity,
+    required double calories,
+    MealSlot? mealSlot,
+  }) async {
+    final slot = mealSlot ?? MealSlot.breakfast;
+    final nextId = state.logs.length + 100;
+    state = state.copyWith(
+      logs: [
+        ...state.logs,
+        DailyLog(
+          id: nextId,
+          date: '2026-10-18',
+          type: 'food',
+          itemId: itemId,
+          name: name,
+          quantityOrDuration: quantity,
+          calories: calories,
+          mealSlot: slot.name,
+        ),
+      ],
+    );
+    return nextId;
+  }
+
+  @override
+  Future<void> deleteLog(int id) async {
+    state = state.copyWith(
+      logs: state.logs.where((l) => l.id != id).toList(growable: false),
+    );
+  }
 }

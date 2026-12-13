@@ -4,12 +4,13 @@
 /// create a custom food with category, macros, and built-in/custom dietary tags.
 library;
 
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/biometric_calculator.dart';
 import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../models/food_item.dart';
 
 /// Idiomatic alias for [AddCustomFoodDialog].
@@ -178,104 +179,67 @@ class _AddCustomFoodDialogState extends State<AddCustomFoodDialog> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final accent = colorScheme.primary;
-    final bottomSafePadding = MediaQuery.of(context).viewPadding.bottom + 16;
+    final accent = AppColors.primary(isDark);
 
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.85,
-        ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-            child: CustomPaint(
-              foregroundPainter: SpecularRimPainter(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-                isDark: isDark,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1E2230).withValues(alpha: 0.92)
-                      : const Color(0xFFFAF8F5).withValues(alpha: 0.96),
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
+      child: MatteFrostedSheet(
+        maxHeightFraction: 0.85,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header Row
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.add_circle_outline,
+                          color: accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Add Custom Food',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(20, 12, 20, bottomSafePadding),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Top Drag Handle
-                          Center(
-                            child: Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: colorScheme.outlineVariant,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                          // Header Row
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.add_circle_outline,
-                                    color: accent,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Add Custom Food',
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close),
-                                tooltip: 'Close',
-                                onPressed: () => Navigator.of(context).pop(),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-
-                          // 1. Food Name
-                          TextFormField(
-                            controller: _nameController,
-                            decoration: const InputDecoration(
-                              labelText: 'Food Name *',
-                              hintText: 'e.g. Homemade Laksa',
-                            ),
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) {
-                                return 'Food name is required';
-                              }
-                              if (v.trim().length < 2) {
-                                return 'Food name is too short';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 12),
+                // 1. Food Name
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Food Name *',
+                    hintText: 'e.g. Homemade Laksa',
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Food name is required';
+                    }
+                    if (v.trim().length < 2) {
+                      return 'Food name is too short';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
 
                           // 2. Serving Size Description
                           TextFormField(
@@ -520,37 +484,33 @@ class _AddCustomFoodDialogState extends State<AddCustomFoodDialog> {
                           ],
                           const SizedBox(height: 24),
 
-                          // Actions
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: _isSaving
-                                    ? null
-                                    : () => Navigator.of(context).pop(),
-                                child: const Text('Cancel'),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton(
-                                onPressed: _isSaving ? null : _onSave,
-                                child: _isSaving
-                                    ? const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Text('Save Food'),
-                              ),
-                            ],
-                          ),
-                        ],
+                // Actions
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed:
+                          _isSaving ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    MattePressScale(
+                      child: FilledButton(
+                        onPressed: _isSaving ? null : _onSave,
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Save Food'),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -576,40 +536,42 @@ class _DietaryGlassPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: CustomPaint(
-          foregroundPainter: SpecularRimPainter(
-            borderRadius: BorderRadius.circular(14),
-            isDark: isDark,
-            strokeWidth: isSelected ? 1.2 : 0.9,
-          ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? accent.withValues(alpha: 0.18)
-                  : (isDark
-                      ? const Color(0xFF232736).withValues(alpha: 0.50)
-                      : const Color(0xFFFFFFFF).withValues(alpha: 0.70)),
+    return MattePressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: CustomPaint(
+            foregroundPainter: SpecularRimPainter(
               borderRadius: BorderRadius.circular(14),
+              isDark: isDark,
+              strokeWidth: isSelected ? 0.9 : 0.75,
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
                 color: isSelected
-                    ? accent
+                    ? accent.withValues(alpha: 0.18)
                     : (isDark
-                        ? const Color(0xFFF5F5F7)
-                        : const Color(0xFF1C1917)),
+                        ? AppColors.darkMatteTop.withValues(alpha: 0.64)
+                        : AppColors.lightMatteSurface.withValues(alpha: 0.78)),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected
+                      ? accent
+                      : (isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.lightTextPrimary),
+                ),
               ),
             ),
           ),

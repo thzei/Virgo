@@ -145,7 +145,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify welcoming intro carousel on first launch
+      // Verify welcoming intro carousel on first launch with Virgo logo
+      expect(find.byType(Image), findsOneWidget);
       expect(find.text('Personalized Daily Calories'), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
 
@@ -153,16 +154,20 @@ void main() {
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Welcome to Virgo'), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('Welcome to Virgo'), findsOneWidget);
       expect(find.text('Gender'), findsOneWidget);
       expect(find.text('Age'), findsOneWidget);
       expect(find.text('Height (cm)'), findsOneWidget);
       expect(find.text('Weight (kg)'), findsOneWidget);
-      expect(find.text('Physical Activity Level (PAL)'), findsOneWidget);
-      expect(find.text('Goal'), findsOneWidget);
+      expect(find.text('Activity Level'), findsOneWidget);
+      expect(find.text('Fitness Goal'), findsOneWidget);
       expect(find.text('Dietary Preferences'), findsOneWidget);
-      expect(find.text('User Type'), findsOneWidget);
+      expect(find.text('Calculation Profile'), findsOneWidget);
       expect(find.text('Get Started'), findsOneWidget);
+      expect(find.textContaining('Henry Oxford'), findsNothing);
+      expect(find.textContaining('Mifflin-St Jeor'), findsNothing);
+      expect(find.textContaining('Katch-McArdle'), findsNothing);
     });
 
     testWidgets('DashboardScreen renders summary cards with profile', (tester) async {
@@ -196,12 +201,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Virgo Tracker'), findsOneWidget);
+      expect(find.text('Virgo'), findsOneWidget);
       expect(find.text('Daily Calorie Summary'), findsOneWidget);
       expect(find.text('Biometrics'), findsOneWidget);
       expect(find.text('Macro Breakdown'), findsOneWidget);
       expect(find.text('Log Meal'), findsAtLeastNWidgets(1));
-      expect(find.text('Log Exercise'), findsAtLeastNWidgets(1));
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Log'), findsOneWidget);
     });
   });
 }

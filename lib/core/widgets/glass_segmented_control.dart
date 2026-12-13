@@ -1,11 +1,11 @@
 /// Role in Architecture: Core Shared UI / Controls
-/// What it does: Renders a borderless iOS-style sliding glass pill track
-/// (`LiquidGlassSegmentedControl`) replacing Material SegmentedButton wireframes.
+/// What it does: Renders a borderless iOS-style sliding matte pill track
+/// (`LiquidGlassSegmentedControl`) over Layer-2 well surfaces with haptics.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
-import 'glass_card.dart';
 
 /// A single selectable segment option inside [LiquidGlassSegmentedControl].
 @immutable
@@ -21,14 +21,16 @@ class GlassSegment<T> {
   });
 }
 
-/// iOS Sliding Glass Pill Track (`LiquidGlassSegmentedControl`):
-/// - Recessed translucent well (`BorderRadius.circular(16)`, zero outer border, zero divider lines)
-/// - Floating translucent thumb capsule (`BorderRadius.circular(12)`) with specular sheen
+/// iOS Sliding Matte Pill Track (`LiquidGlassSegmentedControl`):
+/// - Layer-2 recessed well (`#242427` Dark / `#ECEAE4` Light), zero divider lines
+/// - Sliding elevated matte thumb (`BorderRadius.circular(12)`) with 0.75px hairline
+/// - Fires subtle haptic feedback on selection and supports global tap offset reporting
 /// - Minimum 48dp touch target height for accessibility
 class LiquidGlassSegmentedControl<T> extends StatelessWidget {
   final T selectedValue;
   final List<GlassSegment<T>> segments;
   final ValueChanged<T> onValueChanged;
+  final void Function(T value, Offset globalTapOffset)? onValueChangedWithOffset;
   final EdgeInsetsGeometry? margin;
   final double height;
 
@@ -37,116 +39,141 @@ class LiquidGlassSegmentedControl<T> extends StatelessWidget {
     required this.selectedValue,
     required this.segments,
     required this.onValueChanged,
+    this.onValueChangedWithOffset,
     this.margin,
     this.height = 48.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accentColor = theme.colorScheme.primary;
+    if (segments.isEmpty) return const SizedBox.shrink();
 
-    final trackColor = isDark
-        ? Colors.black.withValues(alpha: 0.26)
-        : Colors.black.withValues(alpha: 0.06);
-
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = AppColors.primary(isDark);
     final unselectedTextColor = AppColors.secondaryText(isDark);
+    final selectedIndex = segments
+        .indexWhere((segment) => segment.value == selectedValue)
+        .clamp(0, segments.length - 1);
 
     Widget control = Container(
       height: height,
       padding: const EdgeInsets.all(4.0),
       decoration: BoxDecoration(
-        color: trackColor,
+        color: AppColors.well(isDark),
         borderRadius: BorderRadius.circular(16.0),
       ),
-      child: Row(
-        children: segments.map((segment) {
-          final isSelected = segment.value == selectedValue;
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: isSelected,
-              label: segment.label,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (!isSelected) {
-                    onValueChanged(segment.value);
-                  }
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeInOut,
-                  decoration: isSelected
-                      ? BoxDecoration(
-                          color: accentColor.withValues(
-                            alpha: isDark ? 0.22 : 0.16,
-                          ),
-                          borderRadius: BorderRadius.circular(12.0),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accentColor.withValues(alpha: 0.20),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        )
-                      : null,
-                  child: CustomPaint(
-                    foregroundPainter: isSelected
-                        ? SpecularRimPainter(
-                            borderRadius: BorderRadius.circular(12.0),
-                            isDark: isDark,
-                            strokeWidth: 1.0,
-                            customColors: [
-                              accentColor.withValues(alpha: 0.55),
-                              accentColor.withValues(alpha: 0.15),
-                              accentColor.withValues(alpha: 0.40),
-                            ],
-                          )
-                        : null,
-                    child: Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (segment.icon != null) ...[
-                            Icon(
-                              segment.icon,
-                              size: 16,
-                              color: isSelected
-                                  ? accentColor
-                                  : unselectedTextColor,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              segment.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? accentColor
-                                    : unselectedTextColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segmentWidth = constraints.maxWidth / segments.length;
+          final thumbLeft = selectedIndex * segmentWidth;
+
+          return Stack(
+            children: [
+              // Sliding Matte Pill Thumb
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                left: thumbLeft,
+                top: 0,
+                bottom: 0,
+                width: segmentWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkElevatedThumb
+                        : AppColors.lightSurface,
+                    borderRadius: BorderRadius.circular(12.0),
+                    border: Border.all(
+                      color: AppColors.hairline(isDark),
+                      width: 0.75,
                     ),
+                    boxShadow: isDark
+                        ? const <BoxShadow>[]
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
                   ),
                 ),
               ),
-            ),
+
+              // Interactive labels layered cleanly above the sliding pill
+              Row(
+                children: segments.map((segment) {
+                  final isSelected = segment.value == selectedValue;
+                  return Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: segment.label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) {
+                          if (!isSelected) {
+                            HapticFeedback.selectionClick();
+                            if (onValueChangedWithOffset != null) {
+                              onValueChangedWithOffset!(
+                                segment.value,
+                                details.globalPosition,
+                              );
+                            } else {
+                              onValueChanged(segment.value);
+                            }
+                          }
+                        },
+                        child: Center(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (segment.icon != null) ...[
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Icon(
+                                    segment.icon,
+                                    key: ValueKey('${segment.label}_$isSelected'),
+                                    size: 16,
+                                    color: isSelected
+                                        ? accentColor
+                                        : unselectedTextColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 180),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? accentColor
+                                        : unselectedTextColor,
+                                  ),
+                                  child: Text(
+                                    segment.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           );
-        }).toList(),
+        },
       ),
     );
 

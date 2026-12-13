@@ -6,6 +6,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/database/database_helper.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/recommendation_engine.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/dashboard/dashboard_screen.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/dashboard/widgets/workout_log_item.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/meal_slot.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
@@ -16,6 +18,7 @@ import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/activity
 import 'package:virgo_fitness_and_diet_tracker/features/workouts/models/workout_program.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/workouts/providers/activity_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/workouts/providers/program_provider.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/workouts/widgets/workout_ui_helpers.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/workouts/workouts_screen.dart';
 
 void main() {
@@ -756,17 +759,29 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify Active 30-Day Program banner
+      // Verify Active 30-Day Program banner & + Custom in AppBar
       expect(find.text('ACTIVE 30-DAY PROGRAM'), findsOneWidget);
       expect(find.text('30-Day Muscle Hypertrophy'), findsOneWidget);
       expect(find.text('View 30-Day Calendar'), findsOneWidget);
+      expect(find.text('Custom'), findsOneWidget);
 
-      // Verify category filter chips
+      // Verify symmetrical quick toggle & unified Filter button
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Recent'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
+      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+
+      // Open unified Filter Workouts sheet & verify all category pills
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Gym'), findsOneWidget);
       expect(find.text('Calisthenics'), findsOneWidget);
       expect(find.text('Cardio'), findsOneWidget);
       expect(find.text('Sports'), findsOneWidget);
+      expect(find.text('Yoga & Mobility'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
 
       // Tap View 30-Day Calendar button
       await tester.tap(find.text('View 30-Day Calendar'));
@@ -844,8 +859,9 @@ void main() {
       expect(find.text('Paced for Sedentary • 3 days/wk'), findsOneWidget);
       expect(find.text('Start'), findsOneWidget);
 
-      // Verify Today's Nutrition is rendered without the duplicate horizontal chip strip
-      expect(find.text("Today's Nutrition"), findsOneWidget);
+      // Verify unified Energy & Nutrition is rendered without duplicate recommendation strips
+      expect(find.text('Daily Calorie Summary'), findsOneWidget);
+      expect(find.text('Macro Breakdown'), findsOneWidget);
       expect(find.text('Recommended for You'), findsNothing);
     });
 
@@ -1051,8 +1067,12 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        // Filter to Calisthenics category and tap Push-ups (Standard)
+        // Filter to Calisthenics via unified Filter sheet and tap Push-ups (Standard)
+        await tester.tap(find.byIcon(Icons.tune_rounded));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Calisthenics'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apply'));
         await tester.pumpAndSettle();
 
         final pushupFinder = find.textContaining('Push-ups');
@@ -1083,6 +1103,85 @@ void main() {
           activeMet: 8.0,
         );
         expect(burnWeighted, greaterThan(burnBase));
+      },
+    );
+
+    testWidgets(
+      'WorkoutLogItem formats bodyweight cleanly, removes static trash button, supports swipe Undo, and ActivityTile title-cases Yoga & Mobility',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            dailyLogProvider.overrideWith(
+              () => _TestPhase6DailyLogNotifier(
+                const DailyLogState(
+                  logs: [
+                    DailyLog(
+                      id: 42,
+                      date: '2026-10-18',
+                      type: 'activity',
+                      name: 'Bodyweight Air Squats',
+                      quantityOrDuration: 5.0,
+                      calories: 32.0,
+                      setsCount: 3,
+                      repsCount: 10,
+                      weightLiftedKg: 70.0,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: Scaffold(
+                body: Consumer(
+                  builder: (context, ref, _) {
+                    final logs = ref.watch(dailyLogProvider).logs;
+                    return Column(
+                      children: [
+                        for (final log in logs)
+                          WorkoutLogItem(log: log, isGrouped: true),
+                        ActivityTile(
+                          activity: const Activity(
+                            id: 99,
+                            name: 'Vinyasa Flow',
+                            category: 'yoga & mobility',
+                            metValue: 4.0,
+                          ),
+                          userWeightKg: 70.0,
+                          isRecommended: false,
+                          isGrouped: true,
+                          onTap: () {},
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bodyweight Air Squats'), findsOneWidget);
+        expect(find.text('3 sets × 10 reps • 70 kg • 5 mins'), findsOneWidget);
+        expect(find.textContaining('@ 70'), findsNothing);
+        expect(find.byIcon(Icons.delete_outline), findsNothing);
+        expect(find.textContaining('Yoga & Mobility'), findsOneWidget);
+
+        // Swipe right-to-left deletes and offers Undo
+        await tester.drag(
+          find.text('Bodyweight Air Squats'),
+          const Offset(-500, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Removed "Bodyweight Air Squats"'), findsOneWidget);
+        expect(find.text('Undo'), findsOneWidget);
       },
     );
   });
@@ -1192,4 +1291,16 @@ class _TestPhase6DailyLogNotifier extends DailyLogNotifier {
 
   @override
   DailyLogState build() => initial;
+
+  @override
+  Future<void> deleteLog(int id) async {
+    state = state.copyWith(
+      logs: state.logs.where((l) => l.id != id).toList(growable: false),
+    );
+  }
+
+  @override
+  Future<void> restoreLog(DailyLog log) async {
+    state = state.copyWith(logs: [...state.logs, log]);
+  }
 }

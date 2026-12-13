@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database_helper.dart';
+import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_segmented_control.dart';
+import '../../core/widgets/matte_frosted_app_bar.dart';
 import '../meals/models/daily_log.dart';
 import '../meals/providers/daily_log_provider.dart';
 import '../settings/models/user_profile.dart';
@@ -189,37 +191,29 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   }
 
   Future<void> _deleteDailyLog(DailyLog log) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Log Entry?'),
-        content: Text(
-          'Remove "${log.name}" (${log.calories.toStringAsFixed(0)} kcal) from today\'s record?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && log.id != null) {
+    if (log.id != null) {
       await DatabaseHelper.instance.deleteDailyLog(log.id!);
-      await ref.read(dailyLogProvider.notifier).loadTodayLogs();
-      await _loadData();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deleted "${log.name}"')),
-        );
-      }
     }
+    await ref.read(dailyLogProvider.notifier).loadTodayLogs();
+    await _loadData();
+    if (!mounted) return;
+    final cleanName = log.name.replaceFirst(RegExp(r'^\[Day\s+\d+\]\s*'), '');
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Removed "$cleanName"'),
+          duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              await ref.read(dailyLogProvider.notifier).restoreLog(log);
+              await _loadData();
+            },
+          ),
+        ),
+      );
   }
 
   void _openLogWeightDialog(UserProfile? profile) {
@@ -245,125 +239,150 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final targetCalories = ref.watch(targetCaloriesProvider);
     final goal = profile?.goal ?? FitnessGoal.maintenance;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Summary'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh Summary',
-            onPressed: _loadData,
+    return AmbientGlassBackground.wrapIfNeeded(
+      context,
+      child: MatteScrollHost(
+        builder: (context, isScrolled) => Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBodyBehindAppBar: true,
+          appBar: MatteFrostedAppBar(
+            isScrolled: isScrolled,
+            title: const Text('Summary'),
+            centerTitle: true,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh Summary',
+                onPressed: _loadData,
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: LiquidGlassSegmentedControl<SummaryTimeframe>(
-              selectedValue: _timeframe,
-              segments: const [
-                GlassSegment(value: SummaryTimeframe.day, label: 'Day'),
-                GlassSegment(value: SummaryTimeframe.week, label: 'Week'),
-                GlassSegment(value: SummaryTimeframe.month, label: 'Month'),
-              ],
-              onValueChanged: (timeframe) {
-                if (_timeframe != timeframe) {
-                  setState(() => _timeframe = timeframe);
-                  _loadData();
-                }
-              },
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Previous',
-                  onPressed: () => _navigateDate(-1),
-                ),
-                Expanded(
-                  child: Text(
-                    _getDateRangeLabel(),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Next',
-                  onPressed: () => _navigateDate(1),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: _loadData,
-                    child: switch (_timeframe) {
-                      SummaryTimeframe.day => DaySummaryView(
-                          selectedDate: _selectedDate,
-                          targetCalories: targetCalories,
-                          dayLogs: _dayLogs,
-                          daySummary: _daySummary,
-                          onDateSelected: (d) {
-                            setState(() => _selectedDate = d);
-                            _loadData();
-                          },
-                          onDeleteLog: _deleteDailyLog,
-                        ),
-                      SummaryTimeframe.week => WeekSummaryView(
-                          weeklySummaries: _weeklySummaries,
-                          macroSummary: _macroSummary,
-                          weightLogs: _weightLogs,
-                          targetCalories: targetCalories,
-                          workoutMinutes: _weeklyWorkoutMinutes,
-                          goal: goal,
-                          profile: profile,
-                          onLogWeightPressed: () =>
-                              _openLogWeightDialog(profile),
-                          onDeleteWeight: (id) async {
-                            await DatabaseHelper.instance.deleteWeightLog(id);
-                            _loadData();
-                          },
-                        ),
-                      SummaryTimeframe.month => MonthSummaryView(
-                          selectedMonth: _selectedMonth,
-                          monthSummaries: _monthSummaries,
-                          weightLogs: _weightLogs,
-                          profile: profile,
-                          onDayTapped: (dayDate) {
-                            setState(() {
-                              _selectedDate = dayDate;
-                              _timeframe = SummaryTimeframe.day;
-                            });
-                            _loadData();
-                          },
-                          onLogWeightPressed: () =>
-                              _openLogWeightDialog(profile),
-                          onDeleteWeight: (id) async {
-                            await DatabaseHelper.instance.deleteWeightLog(id);
-                            _loadData();
-                          },
-                        ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: LiquidGlassSegmentedControl<SummaryTimeframe>(
+                    selectedValue: _timeframe,
+                    segments: const [
+                      GlassSegment(value: SummaryTimeframe.day, label: 'Day'),
+                      GlassSegment(value: SummaryTimeframe.week, label: 'Week'),
+                      GlassSegment(
+                        value: SummaryTimeframe.month,
+                        label: 'Month',
+                      ),
+                    ],
+                    onValueChanged: (timeframe) {
+                      if (_timeframe != timeframe) {
+                        setState(() => _timeframe = timeframe);
+                        _loadData();
+                      }
                     },
                   ),
+                ),
+
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.chevron_left),
+                        tooltip: 'Previous',
+                        onPressed: () => _navigateDate(-1),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _getDateRangeLabel(),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.chevron_right),
+                        tooltip: 'Next',
+                        onPressed: () => _navigateDate(1),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: _loadData,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            child: KeyedSubtree(
+                              key: ValueKey<SummaryTimeframe>(_timeframe),
+                              child: switch (_timeframe) {
+                                SummaryTimeframe.day => DaySummaryView(
+                                    selectedDate: _selectedDate,
+                                    targetCalories: targetCalories,
+                                    dayLogs: _dayLogs,
+                                    daySummary: _daySummary,
+                                    onDateSelected: (d) {
+                                      setState(() => _selectedDate = d);
+                                      _loadData();
+                                    },
+                                    onDeleteLog: _deleteDailyLog,
+                                  ),
+                                SummaryTimeframe.week => WeekSummaryView(
+                                    weeklySummaries: _weeklySummaries,
+                                    macroSummary: _macroSummary,
+                                    weightLogs: _weightLogs,
+                                    targetCalories: targetCalories,
+                                    workoutMinutes: _weeklyWorkoutMinutes,
+                                    goal: goal,
+                                    profile: profile,
+                                    onLogWeightPressed: () =>
+                                        _openLogWeightDialog(profile),
+                                    onDeleteWeight: (id) async {
+                                      await DatabaseHelper.instance
+                                          .deleteWeightLog(id);
+                                      _loadData();
+                                    },
+                                  ),
+                                SummaryTimeframe.month => MonthSummaryView(
+                                    selectedMonth: _selectedMonth,
+                                    monthSummaries: _monthSummaries,
+                                    weightLogs: _weightLogs,
+                                    profile: profile,
+                                    onDayTapped: (dayDate) {
+                                      setState(() {
+                                        _selectedDate = dayDate;
+                                        _timeframe = SummaryTimeframe.day;
+                                      });
+                                      _loadData();
+                                    },
+                                    onLogWeightPressed: () =>
+                                        _openLogWeightDialog(profile),
+                                    onDeleteWeight: (id) async {
+                                      await DatabaseHelper.instance
+                                          .deleteWeightLog(id);
+                                      _loadData();
+                                    },
+                                  ),
+                              },
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }

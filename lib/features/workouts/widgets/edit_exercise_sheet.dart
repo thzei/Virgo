@@ -7,6 +7,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../models/activity.dart';
 import '../models/activity_item.dart';
 import '../providers/activity_provider.dart';
@@ -65,7 +67,6 @@ class _EditExerciseSheetState extends ConsumerState<EditExerciseSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     final categories = <String>{
       ...DatabaseHelper.builtInWorkoutCategories,
@@ -73,31 +74,19 @@ class _EditExerciseSheetState extends ConsumerState<EditExerciseSheet> {
       if (_category.trim().isNotEmpty) _category.trim(),
     }.toList(growable: false);
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + bottomInset + 16,
-        ),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: MatteFrostedSheet(
+        maxHeightFraction: 0.85,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -317,40 +306,43 @@ class _EditExerciseSheetState extends ConsumerState<EditExerciseSheet> {
               ),
               const SizedBox(height: 20),
 
-              FilledButton.icon(
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save Changes'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+              MattePressScale(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Save Changes'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () async {
+                    if (!_formKey.currentState!.validate()) return;
+                    final finalCategory = _isCustomCategory
+                        ? _customCategoryController.text.trim()
+                        : _category.trim();
+                    final parsedMet =
+                        double.tryParse(_metController.text.trim()) ??
+                            widget.activity.metValue;
+
+                    final updated = widget.activity.copyWith(
+                      name: _nameController.text.trim(),
+                      category: finalCategory,
+                      defaultMode: _trackingMode.name,
+                      isBodyweight: _isBodyweight,
+                      metValue: parsedMet,
+                    );
+
+                    await DatabaseHelper.instance.updateActivity(updated);
+                    ref.invalidate(activityProvider);
+                    ref.invalidate(activityCategoriesProvider);
+
+                    if (context.mounted) {
+                      Navigator.of(context).pop(updated);
+                    }
+                  },
                 ),
-                onPressed: () async {
-                  if (!_formKey.currentState!.validate()) return;
-                  final finalCategory = _isCustomCategory
-                      ? _customCategoryController.text.trim()
-                      : _category.trim();
-                  final parsedMet =
-                      double.tryParse(_metController.text.trim()) ??
-                          widget.activity.metValue;
-
-                  final updated = widget.activity.copyWith(
-                    name: _nameController.text.trim(),
-                    category: finalCategory,
-                    defaultMode: _trackingMode.name,
-                    isBodyweight: _isBodyweight,
-                    metValue: parsedMet,
-                  );
-
-                  await DatabaseHelper.instance.updateActivity(updated);
-                  ref.invalidate(activityProvider);
-                  ref.invalidate(activityCategoriesProvider);
-
-                  if (context.mounted) {
-                    Navigator.of(context).pop(updated);
-                  }
-                },
               ),
             ],
           ),
+        ),
         ),
       ),
     );

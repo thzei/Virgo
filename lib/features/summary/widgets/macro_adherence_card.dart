@@ -7,6 +7,8 @@ library;
 import 'package:flutter/material.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/info_bubble_button.dart';
 import '../../settings/models/user_profile.dart';
 
 /// Card displaying weekly actual macro percentages vs. goal targets.
@@ -57,104 +59,101 @@ class MacroAdherenceCard extends StatelessWidget {
         break;
     }
 
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.pie_chart_outline,
-                      color: Color(0xFFFB923C),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Macro Balance',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    goalBadgeText,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Actual Distribution vs Recommended Target',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (!hasData)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16.0),
-                  child: Text(
-                    'No food logs found for this period.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.outline,
-                    ),
-                  ),
-                ),
-              )
-            else
-              Column(
+    return GlassCard(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  MacroBarRow(
-                    label: 'Carbohydrates',
-                    actualGrams: macroSummary.totalCarbsGrams,
-                    actualPct: macroSummary.carbsPercent,
-                    targetPct: targetCarbPct,
-                    color: AppColors.carbs(isDark),
+                  Icon(
+                    Icons.pie_chart_outline,
+                    color: AppColors.primary(isDark),
                   ),
-                  const SizedBox(height: 12),
-                  MacroBarRow(
-                    label: 'Protein',
-                    actualGrams: macroSummary.totalProteinGrams,
-                    actualPct: macroSummary.proteinPercent,
-                    targetPct: targetProteinPct,
-                    color: AppColors.protein(isDark),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Macro Balance',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  MacroBarRow(
-                    label: 'Fat',
-                    actualGrams: macroSummary.totalFatGrams,
-                    actualPct: macroSummary.fatPercent,
-                    targetPct: targetFatPct,
-                    color: AppColors.fat(isDark),
+                  const SizedBox(width: 4),
+                  const InfoBubbleButton(
+                    title: 'Macro Balance',
+                    message:
+                        'Compares your actual Carbs, Protein, and Fat intake split against your recommended goal targets.',
                   ),
                 ],
               ),
-          ],
-        ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  goalBadgeText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!hasData)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16.0),
+                child: Text(
+                  'No food logs found for this period.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.outline,
+                  ),
+                ),
+              ),
+            )
+          else
+            Column(
+              children: [
+                MacroBarRow(
+                  label: 'Carbohydrates',
+                  actualGrams: macroSummary.totalCarbsGrams,
+                  actualPct: macroSummary.carbsPercent,
+                  targetPct: targetCarbPct,
+                  color: AppColors.carbs(isDark),
+                ),
+                const SizedBox(height: 12),
+                MacroBarRow(
+                  label: 'Protein',
+                  actualGrams: macroSummary.totalProteinGrams,
+                  actualPct: macroSummary.proteinPercent,
+                  targetPct: targetProteinPct,
+                  color: AppColors.protein(isDark),
+                ),
+                const SizedBox(height: 12),
+                MacroBarRow(
+                  label: 'Fat',
+                  actualGrams: macroSummary.totalFatGrams,
+                  actualPct: macroSummary.fatPercent,
+                  targetPct: targetFatPct,
+                  color: AppColors.fat(isDark),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -197,19 +196,27 @@ class MacroBarRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
+                fontFeatures: AppColors.tabularFigures,
                 color: color,
               ),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 8,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: fraction),
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+          builder: (context, animVal, _) => ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: animVal,
+              minHeight: 8,
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.07),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
           ),
         ),
       ],

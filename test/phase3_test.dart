@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/backup_service.dart';
 import 'package:virgo_fitness_and_diet_tracker/core/utils/biometric_calculator.dart';
+import 'package:virgo_fitness_and_diet_tracker/core/widgets/info_bubble_button.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/meal_picker_screen.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/daily_log.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/models/food_item.dart';
@@ -190,7 +193,7 @@ void main() {
       expect(find.text('Save Food'), findsOneWidget);
     });
 
-    testWidgets('FoodSearchScreen renders search and filter chips', (tester) async {
+    testWidgets('FoodSearchScreen renders clean title, search, quick tabs, and unified filter sheet', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(home: FoodSearchScreen(mealSlot: MealSlot.breakfast)),
@@ -199,11 +202,25 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Add to Breakfast'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Breakfast'), findsOneWidget);
+      expect(find.text('Search foods...'), findsOneWidget);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Recent'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Food Category'), findsOneWidget);
+      expect(find.text('Rice & Noodles'), findsOneWidget);
+      expect(find.text('Dietary Preferences'), findsOneWidget);
       expect(find.text('Halal'), findsOneWidget);
       expect(find.text('Vegetarian'), findsOneWidget);
       expect(find.text('Lactose Free'), findsOneWidget);
+      expect(find.text('Clear Filters'), findsOneWidget);
+      expect(find.text('Apply'), findsOneWidget);
     });
 
     testWidgets('LogActivityScreen renders search and workout tiles', (tester) async {
@@ -240,13 +257,149 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Settings & Backup'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Biometric Profile'), findsOneWidget);
+      expect(find.text('Dark'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
+      expect(find.text('System'), findsOneWidget);
       expect(find.text('Offline Data Backup & Restore'), findsOneWidget);
       expect(find.text('Export JSON'), findsOneWidget);
       expect(find.text('Restore Data'), findsOneWidget);
-      expect(find.text('Save Biometrics'), findsOneWidget);
+      expect(find.text('Health & Calculation Guide'), findsOneWidget);
+      expect(find.text('ACCOUNT'), findsNothing);
+      expect(find.text('Save Biometrics'), findsNothing);
+
+      // Tapping an InfoBubbleButton opens its contextual bubble cleanly
+      await tester.tap(find.byType(InfoBubbleButton).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Activity Level (PAL)'), findsOneWidget);
+
+      // Dismiss bubble by tapping overlay barrier
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Tapping Male (from initial Female) auto-saves immediately and shows quiet Saved indicator
+      await tester.tap(find.text('Male'));
+      await tester.pumpAndSettle();
+      final savedOpacity = tester.widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.text('Saved'),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      );
+      expect(savedOpacity.opacity, equals(1.0));
     });
+
+    testWidgets(
+      'SettingsScreen persists CalculationProfile and DietaryPreferences to SharedPreferences',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        const initialProfile = UserProfile(
+          gender: Gender.male,
+          age: 26,
+          heightCm: 175.0,
+          weightKg: 70.0,
+          activityLevel: ActivityLevel.sedentary,
+          goal: FitnessGoal.maintenance,
+          calculationProfile: CalculationProfile.asianStandard,
+        );
+        SharedPreferences.setMockInitialValues({
+          'virgo_user_profile': jsonEncode(initialProfile.toMap()),
+        });
+
+        final container = ProviderContainer(
+          overrides: [
+            dailyLogProvider.overrideWith(() => _TestSettingsDailyLogNotifier()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: SettingsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Dietary Preferences section & chips render cleanly in Settings
+        expect(find.text('Dietary Preferences'), findsOneWidget);
+        expect(find.text('Halal'), findsOneWidget);
+        expect(find.text('Vegetarian'), findsOneWidget);
+        expect(find.text('Lactose Free'), findsOneWidget);
+        expect(find.text('Custom'), findsOneWidget);
+
+        // Toggle Halal & Vegetarian dietary tags -> persists immediately
+        await tester.ensureVisible(find.text('Halal'));
+        await tester.tap(find.text('Halal'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Vegetarian'));
+        await tester.tap(find.text('Vegetarian'));
+        await tester.pumpAndSettle();
+
+        expect(
+          container.read(userProfileProvider).asData?.value?.dietaryPreferences,
+          equals(['halal', 'vegetarian']),
+        );
+
+        // Switch Asian -> Global and verify persistence + fresh container reload
+        await tester.ensureVisible(find.text('Global'));
+        await tester.tap(find.text('Global'));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(userProfileProvider).asData?.value?.calculationProfile,
+          equals(CalculationProfile.globalWho),
+        );
+
+        // Switch Global -> Athlete (empty Body Fat %) -> back to Global (must NOT fail stale validator!)
+        await tester.ensureVisible(find.text('Athlete'));
+        await tester.tap(find.text('Athlete'));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(userProfileProvider).asData?.value?.calculationProfile,
+          equals(CalculationProfile.athlete),
+        );
+
+        await tester.ensureVisible(find.text('Global'));
+        await tester.tap(find.text('Global'));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(userProfileProvider).asData?.value?.calculationProfile,
+          equals(CalculationProfile.globalWho),
+        );
+
+        // Switch to Athlete and enter Body Fat % -> auto-saves Katch-McArdle BMR immediately
+        await tester.ensureVisible(find.text('Athlete'));
+        await tester.tap(find.text('Athlete'));
+        await tester.pumpAndSettle();
+
+        final bfField = find.widgetWithText(
+          TextFormField,
+          'Body Fat % (for Lean Body Mass)',
+        );
+        await tester.ensureVisible(bfField);
+        await tester.enterText(bfField, '18');
+        await tester.pumpAndSettle();
+
+        final savedAthlete = container.read(userProfileProvider).asData?.value;
+        expect(savedAthlete?.calculationProfile, equals(CalculationProfile.athlete));
+        expect(savedAthlete?.bodyFatPercentage, equals(18.0));
+        expect(savedAthlete?.dietaryPreferences, equals(['halal', 'vegetarian']));
+        // Katch-McArdle: 370 + 21.6 * (70 * (1 - 0.18)) = 370 + 21.6 * 57.4 = 1609.8
+        expect(container.read(bmrProvider), equals(1609.8));
+
+        // Fresh container reading from SharedPreferences must NOT revert
+        final reloaded = ProviderContainer();
+        addTearDown(reloaded.dispose);
+        final loadedProfile = await reloaded.read(userProfileProvider.future);
+        expect(loadedProfile?.calculationProfile, equals(CalculationProfile.athlete));
+        expect(loadedProfile?.bodyFatPercentage, equals(18.0));
+        expect(loadedProfile?.dietaryPreferences, equals(['halal', 'vegetarian']));
+      },
+    );
   });
 }
 

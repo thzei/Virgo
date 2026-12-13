@@ -1,12 +1,15 @@
 /// Role in Architecture: Presentation UI — Meals & Nutrition Screen
 ///
-/// What it does: Displays today's calorie & macro summary card plus the 5
-/// daily meal-slot cards that launch [FoodSearchScreen] for food logging.
+/// What it does: Displays today's calorie & macro summary card plus all 5 daily
+/// meal slots merged inside one grouped Layer-1 container with 0.75px hairlines.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/matte_frosted_app_bar.dart';
+import '../../core/widgets/matte_press_scale.dart';
 import '../settings/models/user_profile.dart';
 import '../settings/providers/user_profile_provider.dart';
 import 'meal_picker_screen.dart';
@@ -20,7 +23,7 @@ export 'widgets/serving_picker_sheet.dart'
 /// Idiomatic alias for [LogMealScreen].
 typedef MealsScreen = LogMealScreen;
 
-/// Main Meals tab showing Today's Nutrition Summary and 5 time-aware meal slots.
+/// Main Meals tab showing Today's Nutrition Summary and 5 grouped meal slots.
 ///
 /// Watches [dailyLogProvider], [targetCaloriesProvider], and
 /// [todayMacroSummaryProvider] in `build()` so logging or deleting food in any
@@ -89,199 +92,229 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         break;
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Meals & Nutrition'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await ref.read(dailyLogProvider.notifier).loadTodayLogs();
-        },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
-          children: [
-            // Search trigger opens picker locked to the active meal slot.
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _openSearchForSlot(currentSlot),
-              child: IgnorePointer(
-                child: TextField(
-                  readOnly: true,
-                  decoration: InputDecoration(
-                    hintText: 'Search Verified Food Library...',
-                    prefixIcon: const Icon(Icons.search),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
+    final calProgress = targetCalories > 0
+        ? (logState.totalCaloriesConsumed / targetCalories).clamp(0.0, 1.0)
+        : 0.0;
 
-            // Today's Nutrition Summary card
-            Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return AmbientGlassBackground.wrapIfNeeded(
+      context,
+      child: MatteScrollHost(
+        builder: (context, isScrolled) => Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBodyBehindAppBar: true,
+          appBar: MatteFrostedAppBar(
+            isScrolled: isScrolled,
+            title: const Text('Meals & Nutrition'),
+          ),
+          body: Builder(
+            builder: (bodyContext) {
+              final topInset = MediaQuery.paddingOf(bodyContext).top + 12.0;
+              return RefreshIndicator(
+                onRefresh: () async {
+                  await ref.read(dailyLogProvider.notifier).loadTodayLogs();
+                },
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(16, topInset, 16, 112),
                   children: [
+                    // Search trigger opens picker locked to the active meal slot.
+                    MattePressScale(
+                      child: GlassCard(
+                        padding: EdgeInsets.zero,
+                        borderRadius: BorderRadius.circular(14),
+                        backgroundColor: AppColors.well(isDark),
+                        onTap: () => _openSearchForSlot(currentSlot),
+                        child: const IgnorePointer(
+                          child: TextField(
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              hintText: 'Search foods...',
+                              prefixIcon: Icon(Icons.search),
+                              fillColor: Colors.transparent,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Today's Nutrition Summary card
+                    MatteEntrance(
+                      index: 0,
+                      child: GlassCard(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    "Today's Nutrition Summary",
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${logState.totalCaloriesConsumed.toStringAsFixed(0)} / ${targetCalories.toStringAsFixed(0)} kcal',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    fontFeatures: AppColors.tabularFigures,
+                                    color: primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(end: calProgress),
+                              duration: const Duration(milliseconds: 450),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, animVal, _) => ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: animVal,
+                                  minHeight: 7,
+                                  backgroundColor: AppColors.well(isDark),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    logState.totalCaloriesConsumed >
+                                            targetCalories
+                                        ? AppColors.burned(isDark)
+                                        : AppColors.target(isDark),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+
+                            // Carbs / Protein / Fat horizontal bars
+                            macroAsync.when(
+                              data: (macro) {
+                                final carbsColor = AppColors.carbs(isDark);
+                                final proteinColor = AppColors.protein(isDark);
+                                final fatColor = AppColors.fat(isDark);
+
+                                final targetCarbsG = targetCalories > 0
+                                    ? (targetCalories * (recCarbPct / 100.0)) /
+                                        4.0
+                                    : 0.0;
+                                final targetProteinG = targetCalories > 0
+                                    ? (targetCalories *
+                                            (recProteinPct / 100.0)) /
+                                        4.0
+                                    : 0.0;
+                                final targetFatG = targetCalories > 0
+                                    ? (targetCalories * (recFatPct / 100.0)) /
+                                        9.0
+                                    : 0.0;
+
+                                return Column(
+                                  children: [
+                                    MacroHorizontalBar(
+                                      label: 'Carbs',
+                                      eatenGrams: macro.totalCarbsGrams,
+                                      targetGrams: targetCarbsG,
+                                      recPct: recCarbPct,
+                                      color: carbsColor,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    MacroHorizontalBar(
+                                      label: 'Protein',
+                                      eatenGrams: macro.totalProteinGrams,
+                                      targetGrams: targetProteinG,
+                                      recPct: recProteinPct,
+                                      color: proteinColor,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    MacroHorizontalBar(
+                                      label: 'Fat',
+                                      eatenGrams: macro.totalFatGrams,
+                                      targetGrams: targetFatG,
+                                      recPct: recFatPct,
+                                      color: fatColor,
+                                    ),
+                                  ],
+                                );
+                              },
+                              loading: () => const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(12.0),
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                              error: (_, _) => const SizedBox.shrink(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Section header
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          "Today's Nutrition Summary",
-                          style: theme.textTheme.titleMedium?.copyWith(
+                          'Daily Meal Slots',
+                          style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '${logState.totalCaloriesConsumed.toStringAsFixed(0)} / ${targetCalories.toStringAsFixed(0)} kcal',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.orange.shade800,
-                            ),
+                        Text(
+                          '${logState.foodCount} foods logged',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: AppColors.tabularFigures,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: targetCalories > 0
-                            ? (logState.totalCaloriesConsumed / targetCalories)
-                                .clamp(0.0, 1.0)
-                            : 0.0,
-                        minHeight: 8,
-                        backgroundColor: colorScheme.surfaceContainerHighest,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          logState.totalCaloriesConsumed > targetCalories
-                              ? Colors.orange.shade800
-                              : const Color(0xFF4ADE80),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
 
-                    // Carbs / Protein / Fat horizontal bars
-                    macroAsync.when(
-                      data: (macro) {
-                        final isDark = theme.brightness == Brightness.dark;
-                        final carbsColor = AppColors.carbs(isDark);
-                        final proteinColor = AppColors.protein(isDark);
-                        final fatColor = AppColors.fat(isDark);
-
-                        final targetCarbsG = targetCalories > 0
-                            ? (targetCalories * (recCarbPct / 100.0)) / 4.0
-                            : 0.0;
-                        final targetProteinG = targetCalories > 0
-                            ? (targetCalories * (recProteinPct / 100.0)) / 4.0
-                            : 0.0;
-                        final targetFatG = targetCalories > 0
-                            ? (targetCalories * (recFatPct / 100.0)) / 9.0
-                            : 0.0;
-
-                        return Column(
-                          children: [
-                            MacroHorizontalBar(
-                              label: 'Carbs',
-                              eatenGrams: macro.totalCarbsGrams,
-                              targetGrams: targetCarbsG,
-                              recPct: recCarbPct,
-                              color: carbsColor,
+                    // All 5 Meal Slots grouped inside ONE clean Layer-1 container
+                    GlassCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < MealSlot.values.length; i++) ...[
+                            MealSlotSectionCard(
+                              slot: MealSlot.values[i],
+                              logs: logState.logsForSlot(MealSlot.values[i]),
+                              slotCalories:
+                                  logState.caloriesForSlot(MealSlot.values[i]),
+                              targetCalories: targetCalories,
+                              isCurrentSlot: MealSlot.values[i] == currentSlot,
+                              embedded: true,
+                              onAddPressed: () =>
+                                  _openSearchForSlot(MealSlot.values[i]),
+                              onDeleteLog: (id) {
+                                ref
+                                    .read(dailyLogProvider.notifier)
+                                    .deleteLog(id);
+                              },
                             ),
-                            const SizedBox(height: 10),
-                            MacroHorizontalBar(
-                              label: 'Protein',
-                              eatenGrams: macro.totalProteinGrams,
-                              targetGrams: targetProteinG,
-                              recPct: recProteinPct,
-                              color: proteinColor,
-                            ),
-                            const SizedBox(height: 10),
-                            MacroHorizontalBar(
-                              label: 'Fat',
-                              eatenGrams: macro.totalFatGrams,
-                              targetGrams: targetFatG,
-                              recPct: recFatPct,
-                              color: fatColor,
-                            ),
+                            if (i < MealSlot.values.length - 1)
+                              const HairlineDivider(indent: 16, endIndent: 16),
                           ],
-                        );
-                      },
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(12.0),
-                          child: CircularProgressIndicator(),
-                        ),
+                        ],
                       ),
-                      error: (_, _) => const SizedBox.shrink(),
                     ),
+                    const SizedBox(height: 24),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // 5 Meal Slot Cards
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Daily Meal Slots',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  '${logState.foodCount} foods logged',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            ...MealSlot.values.map((slot) {
-              final slotLogs = logState.logsForSlot(slot);
-              final slotCalories = logState.caloriesForSlot(slot);
-              final isCurrent = slot == currentSlot;
-
-              return MealSlotSectionCard(
-                slot: slot,
-                logs: slotLogs,
-                slotCalories: slotCalories,
-                targetCalories: targetCalories,
-                isCurrentSlot: isCurrent,
-                onAddPressed: () => _openSearchForSlot(slot),
-                onDeleteLog: (id) {
-                  // `ref.read` triggers a delete action inside the notifier.
-                  ref.read(dailyLogProvider.notifier).deleteLog(id);
-                },
               );
-            }),
-            const SizedBox(height: 32),
-          ],
+            },
+          ),
         ),
       ),
     );

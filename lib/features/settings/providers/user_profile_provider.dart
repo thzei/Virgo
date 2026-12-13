@@ -32,12 +32,15 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile?> {
 
   /// Saves profile to SharedPreferences and updates state.
   Future<void> saveProfile(UserProfile profile) async {
+    final hadProfile = state.asData?.value != null;
     final prefs = await SharedPreferences.getInstance();
     final json = jsonEncode(profile.toMap());
     await prefs.setString(_profileKey, json);
     state = AsyncValue.data(profile);
-    // Invalidate hasUserProfileProvider so root routing re-checks onboarding vs main shell.
-    ref.invalidate(hasUserProfileProvider);
+    // Only re-check root onboarding routing when moving from no-profile -> has-profile.
+    if (!hadProfile) {
+      ref.invalidate(hasUserProfileProvider);
+    }
   }
 
   /// Updates profile using an immutable modifier function.
@@ -85,10 +88,10 @@ final bmiProvider = Provider<double>((ref) {
 final bmiCategoryProvider = Provider<BmiCategory>((ref) {
   final bmi = ref.watch(bmiProvider);
   final profile = ref.watch(userProfileProvider).value;
-  if (profile?.calculationProfile == CalculationProfile.globalWho) {
-    return BiometricCalculator.getWhoBmiCategory(bmi);
-  }
-  return BiometricCalculator.getMohBmiCategory(bmi);
+  return BiometricCalculator.getBmiCategoryForProfile(
+    bmi,
+    profile?.calculationProfile ?? CalculationProfile.asianStandard,
+  );
 });
 
 /// BMR calculated using selected CalculationProfile (Henry Oxford, Mifflin-St Jeor, or Katch-McArdle).

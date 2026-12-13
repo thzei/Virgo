@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../settings/providers/user_profile_provider.dart';
+import '../../workouts/providers/activity_provider.dart';
 import '../models/daily_log.dart';
 import '../models/food_item.dart';
 import '../models/meal_slot.dart';
@@ -110,7 +111,7 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
 
   Future<void> loadTodayLogs() => _loadTodayLogs();
 
-  Future<void> addFoodLog({
+  Future<int> addFoodLog({
     required int? itemId,
     required String name,
     required double quantity,
@@ -128,9 +129,10 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
       mealSlot: slot.name,
       loggedAt: DateTime.now().toIso8601String(),
     );
-    await _db.insertDailyLog(log);
+    final insertedId = await _db.insertDailyLog(log);
     ref.invalidate(recentFoodsProvider);
     await _loadTodayLogs();
+    return insertedId;
   }
 
   Future<void> addActivityLog({
@@ -165,12 +167,22 @@ class DailyLogNotifier extends Notifier<DailyLogState> {
       loggedAt: DateTime.now().toIso8601String(),
     );
     await _db.insertDailyLog(log);
+    ref.invalidate(recentActivitiesProvider);
     await _loadTodayLogs();
   }
 
   Future<void> deleteLog(int id) async {
     await _db.deleteDailyLog(id);
     ref.invalidate(recentFoodsProvider);
+    ref.invalidate(recentActivitiesProvider);
+    await _loadTodayLogs();
+  }
+
+  /// Restores a previously deleted [DailyLog] entry (preserving its original ID/date/fields).
+  Future<void> restoreLog(DailyLog log) async {
+    await _db.insertDailyLog(log);
+    ref.invalidate(recentFoodsProvider);
+    ref.invalidate(recentActivitiesProvider);
     await _loadTodayLogs();
   }
 }

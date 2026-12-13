@@ -6,6 +6,9 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass_card.dart';
+import '../../../core/widgets/matte_press_scale.dart';
 import '../../settings/models/user_profile.dart';
 import '../models/workout_program.dart';
 import '../providers/program_provider.dart';
@@ -19,11 +22,9 @@ void showThirtyDayScheduleSheet(
 ) {
   showModalBottomSheet<void>(
     context: context,
+    backgroundColor: Colors.transparent,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) {
       return _ThirtyDayCalendarSheet(
         userGoal: userGoal,
@@ -44,41 +45,26 @@ void _showProgramDayDetailSheet(
 ) {
   showModalBottomSheet<void>(
     context: context,
+    backgroundColor: Colors.transparent,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) {
       return Consumer(
         builder: (ctx, ref, _) {
           final theme = Theme.of(ctx);
           final colorScheme = theme.colorScheme;
-          final bottomInset = MediaQuery.of(ctx).viewPadding.bottom;
           final programState = ref.watch(workoutProgramProvider);
           final liveIsCompleted =
               programState.completedDays.contains(day.dayNumber);
           final liveIsCurrent = day.dayNumber == programState.currentDay;
 
-          return SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 16),
+          return MatteFrostedSheet(
+            maxHeightFraction: 0.85,
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: colorScheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Container(
@@ -293,58 +279,45 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final programState = ref.watch(workoutProgramProvider);
-    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
+            final theme = Theme.of(context);
+            final colorScheme = theme.colorScheme;
+            final programState = ref.watch(workoutProgramProvider);
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset + 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '30-Day Program Schedule',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+            return MatteFrostedSheet(
+              maxHeightFraction: 0.88,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '30-Day Program Schedule',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                        icon: const Icon(Icons.restart_alt, size: 16),
+                        label: const Text(
+                          'Reset / Undo',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () => _showResetOrUndoDialog(context, ref),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
                   ),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                  ),
-                  icon: const Icon(Icons.restart_alt, size: 16),
-                  label: const Text(
-                    'Reset / Undo',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  onPressed: () => _showResetOrUndoDialog(context, ref),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
             Align(
               alignment: Alignment.centerLeft,
               child: Container(
@@ -439,117 +412,117 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
                   final isTomorrowLocked =
                       isCurrent && programState.isCompletedToday;
 
-                  return Card(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    elevation: isActiveToday ? 1.5 : 0.5,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: isActiveToday
-                          ? BorderSide(color: colorScheme.primary, width: 1.5)
-                          : BorderSide.none,
-                    ),
-                    child: ListTile(
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onDayTapped(d, isCurrent, dayCompleted);
-                      },
-                      leading: CircleAvatar(
-                        backgroundColor: dayCompleted
-                            ? const Color(0xFF34D399).withValues(alpha: 0.20)
-                            : (isActiveToday
-                                ? colorScheme.primaryContainer
-                                : colorScheme.surfaceContainerHighest),
-                        child: dayCompleted
-                            ? const Icon(
-                                Icons.check,
-                                color: Color(0xFF059669),
-                                size: 20,
+                  return MattePressScale(
+                    child: GlassCard(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: EdgeInsets.zero,
+                      borderRadius: BorderRadius.circular(14),
+                      borderColor: isActiveToday ? colorScheme.primary : null,
+                      child: ListTile(
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onDayTapped(d, isCurrent, dayCompleted);
+                        },
+                        leading: CircleAvatar(
+                          backgroundColor: dayCompleted
+                              ? const Color(0xFF34D399).withValues(alpha: 0.20)
+                              : (isActiveToday
+                                  ? colorScheme.primaryContainer
+                                  : colorScheme.surfaceContainerHighest),
+                          child: dayCompleted
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Color(0xFF059669),
+                                  size: 20,
+                                )
+                              : Text(
+                                  '${d.dayNumber}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontFeatures: AppColors.tabularFigures,
+                                    color: isActiveToday
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                        ),
+                        title: Text(
+                          d.isRestDay
+                              ? 'Day ${d.dayNumber} • Scheduled Recovery & Mobility'
+                              : 'Day ${d.dayNumber} • ${d.title}',
+                          style: TextStyle(
+                            fontWeight: isActiveToday
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          d.isRestDay
+                              ? 'Scheduled Recovery & Mobility (0 kcal)'
+                              : '${d.exercises.length} exercises • ~${d.estimatedTotalCalories.toStringAsFixed(0)} kcal',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: AppColors.tabularFigures,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: isActiveToday
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'ACTIVE',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.primary,
+                                  ),
+                                ),
                               )
-                            : Text(
-                                '${d.dayNumber}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isActiveToday
-                                      ? colorScheme.primary
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                      ),
-                      title: Text(
-                        d.isRestDay
-                            ? 'Day ${d.dayNumber} • Scheduled Recovery & Mobility'
-                            : 'Day ${d.dayNumber} • ${d.title}',
-                        style: TextStyle(
-                          fontWeight: isActiveToday
-                              ? FontWeight.bold
-                              : FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        d.isRestDay
-                            ? 'Scheduled Recovery & Mobility (0 kcal)'
-                            : '${d.exercises.length} exercises • ~${d.estimatedTotalCalories.toStringAsFixed(0)} kcal',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: isActiveToday
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.primary.withValues(
-                                  alpha: 0.12,
-                                ),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                'ACTIVE',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                            )
-                          : (isTomorrowLocked
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.lock_outline_rounded,
-                                        size: 10,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        'TOMORROW',
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
+                            : (isTomorrowLocked
+                                ? Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.lock_outline_rounded,
+                                          size: 10,
                                           color: colorScheme.onSurfaceVariant,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.arrow_forward_ios,
-                                  size: 12,
-                                )),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          'TOMORROW',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 12,
+                                  )),
+                      ),
                     ),
                   );
                 },
@@ -557,52 +530,72 @@ class _ThirtyDayCalendarSheet extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
+      );
+    }
 
   void _showResetOrUndoDialog(BuildContext context, WidgetRef ref) {
-    showDialog<void>(
+    showMatteDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset or Undo Program'),
-        content: const Text(
-          'Choose an action:\n\n'
-          '• Undo Today: Unmarks today\'s routine and deletes today\'s program workout log so you can re-log.\n\n'
-          '• Reset to Day 1: Restarts the entire 30-day program from Day 1.',
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Reset or Undo Program',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Choose an action:\n\n'
+              '• Undo Today: Unmarks today\'s routine and deletes today\'s program workout log so you can re-log.\n\n'
+              '• Reset to Day 1: Restarts the entire 30-day program from Day 1.',
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await ref.read(workoutProgramProvider.notifier).undoToday();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Today's program routine undone."),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Undo Today'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await ref
+                        .read(workoutProgramProvider.notifier)
+                        .resetProgram();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Program reset back to Day 1.'),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Reset to Day 1'),
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          OutlinedButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await ref.read(workoutProgramProvider.notifier).undoToday();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Today\'s program routine undone.'),
-                  ),
-                );
-              }
-            },
-            child: const Text('Undo Today'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await ref.read(workoutProgramProvider.notifier).resetProgram();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Program reset back to Day 1.')),
-                );
-              }
-            },
-            child: const Text('Reset to Day 1'),
-          ),
-        ],
       ),
     );
   }

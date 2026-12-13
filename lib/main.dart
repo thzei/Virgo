@@ -1,16 +1,19 @@
 /// Role in Architecture: Application Entry Point / Root Theme & Navigation Shell
 ///
 /// What it does: Initializes SQLite seed data, wraps the app in Riverpod's
-/// [ProviderScope], binds Obsidian Dark / Warm Light themes, and hosts the
-/// 5-tab [MainNavigationScreen] with its Liquid Glass floating pill dock.
+/// [ProviderScope], binds Obsidian Dark / Warm Light themes with repeatable
+/// Telegram-style circular reveal transitions, and hosts the 5-tab
+/// [MainNavigationScreen] with its slidable [MetaballNavBar].
 library;
 
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/database/database_helper.dart';
 import 'core/theme/app_theme.dart';
-import 'core/widgets/glass_card.dart';
+import 'core/widgets/ambient_glass_background.dart';
+import 'core/widgets/matte_noise_texture.dart';
+import 'core/widgets/metaball_nav_bar.dart';
+import 'core/widgets/theme_reveal_overlay.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/meals/meals_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
@@ -24,6 +27,11 @@ import 'features/workouts/workouts_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await MatteNoiseTexture.ensureInitialized();
+  } catch (_) {
+    // Non-fatal fallback if raster grain cannot be initialized on host bindings.
+  }
+  try {
     await DatabaseHelper.instance.seedDefaultMalaysianData();
   } catch (_) {
     // Graceful initialization fallback so tests or offline cold starts never hang.
@@ -32,7 +40,8 @@ void main() async {
   runApp(const ProviderScope(child: MyApp()));
 }
 
-/// Root MaterialApp configuring light/dark Liquid Glass themes and startup route.
+/// Root MaterialApp configuring light/dark Apple Frosted Glass themes,
+/// global circular reveal transitions, and startup routing.
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
@@ -42,11 +51,17 @@ class MyApp extends ConsumerWidget {
     final appThemeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
-      title: 'Virgo: Fitness and Diet Tracker',
+      title: 'Virgo',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: appThemeMode.materialThemeMode,
+      themeAnimationDuration: Duration.zero,
+      builder: (context, child) {
+        return ThemeRevealOverlay(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const _AppEntryPoint(),
     );
   }
@@ -93,8 +108,11 @@ class MainNavigationScreen extends ConsumerStatefulWidget {
       _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
+class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen>
+    with SingleTickerProviderStateMixin {
   late int _currentIndex;
+  late final AnimationController _tabAnimController;
+  late final Animation<double> _tabAnimCurve;
 
   static const List<Widget> _destinations = [
     DashboardScreen(),
@@ -104,210 +122,105 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     SettingsScreen(),
   ];
 
+  static const List<MetaballNavItem> _navItems = [
+    MetaballNavItem(
+      label: 'Today',
+      icon: Icons.dashboard_outlined,
+      selectedIcon: Icons.dashboard,
+    ),
+    MetaballNavItem(
+      label: 'Meals',
+      icon: Icons.restaurant_menu_outlined,
+      selectedIcon: Icons.restaurant_menu,
+    ),
+    MetaballNavItem(
+      label: 'Train',
+      icon: Icons.fitness_center_outlined,
+      selectedIcon: Icons.fitness_center,
+    ),
+    MetaballNavItem(
+      label: 'Stats',
+      icon: Icons.insights_outlined,
+      selectedIcon: Icons.insights,
+    ),
+    MetaballNavItem(
+      label: 'Settings',
+      icon: Icons.settings_outlined,
+      selectedIcon: Icons.settings,
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _tabAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      value: 1.0,
+    );
+    _tabAnimCurve = CurvedAnimation(
+      parent: _tabAnimController,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabAnimController.dispose();
+    super.dispose();
   }
 
   void _onDestinationSelected(int index) {
     if (_currentIndex != index) {
+      FocusManager.instance.primaryFocus?.unfocus();
       setState(() => _currentIndex = index);
+      _tabAnimController.forward(from: 0.0);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final accentColor = colorScheme.primary;
-
     // PopScope sends Android Back presses back to Dashboard before exiting the app.
     return PopScope(
       canPop: _currentIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (_currentIndex != 0) {
+          FocusManager.instance.primaryFocus?.unfocus();
           setState(() => _currentIndex = 0);
+          _tabAnimController.forward(from: 0.0);
         }
       },
       child: Scaffold(
         // extendBody: true lets scrollable content pass cleanly behind the floating pill dock.
         extendBody: true,
         body: AmbientGlassBackground(
-          // IndexedStack preserves scroll position and state across all 5 tabs.
-          child: IndexedStack(
-            index: _currentIndex,
-            children: _destinations,
+          // IndexedStack keeps all 5 tab States mounted across switches while
+          // AnimatedBuilder provides a 200ms cross-fade & micro-scale transition.
+          child: AnimatedBuilder(
+            animation: _tabAnimCurve,
+            child: IndexedStack(
+              index: _currentIndex,
+              children: _destinations,
+            ),
+            builder: (context, child) {
+              final progress = _tabAnimCurve.value;
+              return Transform.scale(
+                scale: 0.985 + (0.015 * progress),
+                child: Opacity(
+                  opacity: 0.72 + (0.28 * progress),
+                  child: child,
+                ),
+              );
+            },
           ),
         ),
         bottomNavigationBar: SafeArea(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-            height: 66,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(34),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(34),
-              // BackdropFilter stays strictly on static overlays like this dock (never in ListView items).
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: CustomPaint(
-                  foregroundPainter: SpecularRimPainter(
-                    borderRadius: BorderRadius.circular(34),
-                    isDark: isDark,
-                    strokeWidth: 0.9,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E2230).withValues(alpha: 0.72)
-                          : const Color(0xFFFAF8F5).withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(34),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        _buildNavItem(
-                          index: 0,
-                          label: 'Dashboard',
-                          icon: Icons.dashboard_outlined,
-                          selectedIcon: Icons.dashboard,
-                          accentColor: accentColor,
-                          isDark: isDark,
-                        ),
-                        _buildNavItem(
-                          index: 1,
-                          label: 'Meals',
-                          icon: Icons.restaurant_menu_outlined,
-                          selectedIcon: Icons.restaurant_menu,
-                          accentColor: accentColor,
-                          isDark: isDark,
-                        ),
-                        _buildNavItem(
-                          index: 2,
-                          label: 'Workouts',
-                          icon: Icons.fitness_center_outlined,
-                          selectedIcon: Icons.fitness_center,
-                          accentColor: accentColor,
-                          isDark: isDark,
-                        ),
-                        _buildNavItem(
-                          index: 3,
-                          label: 'Summary',
-                          icon: Icons.insights_outlined,
-                          selectedIcon: Icons.insights,
-                          accentColor: accentColor,
-                          isDark: isDark,
-                        ),
-                        _buildNavItem(
-                          index: 4,
-                          label: 'Settings',
-                          icon: Icons.settings_outlined,
-                          selectedIcon: Icons.settings,
-                          accentColor: accentColor,
-                          isDark: isDark,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required int index,
-    required String label,
-    required IconData icon,
-    required IconData selectedIcon,
-    required Color accentColor,
-    required bool isDark,
-  }) {
-    final isSelected = _currentIndex == index;
-    final unselectedColor =
-        isDark ? const Color(0xFF9CA3AF) : const Color(0xFF78716C);
-
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        label: label,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(26),
-            onTap: () => _onDestinationSelected(index),
-            child: Container(
-              height: double.infinity,
-              decoration: isSelected
-                  ? BoxDecoration(
-                      color:
-                          accentColor.withValues(alpha: isDark ? 0.22 : 0.16),
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: [
-                        BoxShadow(
-                          color: accentColor.withValues(alpha: 0.20),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    )
-                  : null,
-              child: CustomPaint(
-                foregroundPainter: isSelected
-                    ? SpecularRimPainter(
-                        borderRadius: BorderRadius.circular(26),
-                        isDark: isDark,
-                        strokeWidth: 0.9,
-                        customColors: [
-                          accentColor.withValues(alpha: 0.60),
-                          accentColor.withValues(alpha: 0.15),
-                          accentColor.withValues(alpha: 0.35),
-                        ],
-                      )
-                    : null,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isSelected ? selectedIcon : icon,
-                      size: 20,
-                      color: isSelected ? accentColor : unselectedColor,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? accentColor : unselectedColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          child: MetaballNavBar(
+            activeIndex: _currentIndex,
+            items: _navItems,
+            onTabSelected: _onDestinationSelected,
           ),
         ),
       ),
