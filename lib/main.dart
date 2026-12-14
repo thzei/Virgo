@@ -1,15 +1,15 @@
 /// Role in Architecture: Application Entry Point / Root Theme & Navigation Shell
 ///
-/// What it does: Initializes SQLite seed data, wraps the app in Riverpod's
-/// [ProviderScope], binds Obsidian Dark / Warm Light themes with repeatable
-/// Telegram-style circular reveal transitions, and hosts the 5-tab
-/// [MainNavigationScreen] with its slidable [MetaballNavBar].
+/// What it does: Initializes SQLite seed data and tactile haptics, wraps the app
+/// in Riverpod's [ProviderScope], binds Dark / Light themes with repeatable
+/// circular reveal transitions, and hosts the 5-tab [MainNavigationScreen].
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/database/database_helper.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/app_haptics.dart';
 import 'core/widgets/ambient_glass_background.dart';
 import 'core/widgets/matte_noise_texture.dart';
 import 'core/widgets/metaball_nav_bar.dart';
@@ -30,6 +30,11 @@ void main() async {
     await MatteNoiseTexture.ensureInitialized();
   } catch (_) {
     // Non-fatal fallback if raster grain cannot be initialized on host bindings.
+  }
+  try {
+    await AppHaptics.ensureInitialized();
+  } catch (_) {
+    // Non-fatal fallback if SharedPreferences cannot initialize during startup.
   }
   try {
     await DatabaseHelper.instance.seedDefaultMalaysianData();

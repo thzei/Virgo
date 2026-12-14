@@ -1,11 +1,12 @@
 /// Role in Architecture: State Management (Riverpod — Settings Feature)
 /// What it does: Persists and broadcasts the user's selected theme mode
-/// (Obsidian Dark, Warm Light, or System) using SharedPreferences.
+/// (Dark, Light, or System) and global Haptic Feedback preference.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/utils/app_haptics.dart';
 
 const String _kThemeModeKey = 'virgo_theme_mode';
 
@@ -28,9 +29,9 @@ enum AppThemeMode {
   String get label {
     switch (this) {
       case AppThemeMode.amoledDark:
-        return 'Obsidian Dark';
+        return 'Dark';
       case AppThemeMode.cleanLight:
-        return 'Warm Light';
+        return 'Light';
       case AppThemeMode.system:
         return 'System';
     }
@@ -74,3 +75,28 @@ class ThemeModeNotifier extends Notifier<AppThemeMode> {
 
 final themeModeProvider =
     NotifierProvider<ThemeModeNotifier, AppThemeMode>(ThemeModeNotifier.new);
+
+/// Manages the global tactile Haptic Feedback toggle backed by [AppHaptics].
+class HapticsEnabledNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    _syncFromStorage();
+    return AppHaptics.isEnabled;
+  }
+
+  Future<void> _syncFromStorage() async {
+    await AppHaptics.ensureInitialized();
+    state = AppHaptics.isEnabled;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await AppHaptics.setEnabled(enabled);
+    if (enabled) {
+      await AppHaptics.light();
+    }
+  }
+}
+
+final hapticsEnabledProvider =
+    NotifierProvider<HapticsEnabledNotifier, bool>(HapticsEnabledNotifier.new);

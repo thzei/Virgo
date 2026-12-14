@@ -8,10 +8,10 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../core/utils/backup_service.dart';
 import '../../core/utils/biometric_calculator.dart';
 import '../../core/widgets/glass_card.dart';
@@ -428,6 +428,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final burnColor = AppColors.burned(isDark);
     final profileAsync = ref.watch(userProfileProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final hapticsEnabled = ref.watch(hapticsEnabledProvider);
     final customDietaryTags = <String, String>{
       ...ref.watch(customDietaryTagsProvider).asData?.value ??
           const <String, String>{},
@@ -485,17 +486,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               showSavedIndicator: _showSavedBadge,
                               embedded: true,
                               onGenderChanged: (v) {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 setState(() => _gender = v);
                                 _autoSaveBiometrics();
                               },
                               onActivityLevelChanged: (v) {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 setState(() => _activityLevel = v);
                                 _autoSaveBiometrics();
                               },
                               onGoalChanged: (v) {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 setState(() => _goal = v);
                                 _autoSaveBiometrics();
                               },
@@ -503,7 +504,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onAddCustomDietaryTag:
                                   _showAddCustomDietaryTagDialog,
                               onCalculationProfileChanged: (v) {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 setState(() => _calculationProfile = v);
                                 _autoSaveBiometrics();
                               },
@@ -572,6 +573,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           .setThemeMode(v);
                                     }
                                   },
+                                ),
+                                const SizedBox(height: 14),
+                                const HairlineDivider(),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Haptic Feedback',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const InfoBubbleButton(
+                                      title: 'Haptic Feedback',
+                                      message:
+                                          'Subtle tactile vibration when switching tabs, toggling controls, quick-logging meals, or swiping to remove entries.',
+                                    ),
+                                    const Spacer(),
+                                    Switch.adaptive(
+                                      value: hapticsEnabled,
+                                      activeTrackColor: primary,
+                                      onChanged: (val) => ref
+                                          .read(hapticsEnabledProvider.notifier)
+                                          .setEnabled(val),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),

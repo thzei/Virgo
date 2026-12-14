@@ -5,8 +5,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/biometric_calculator.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/matte_press_scale.dart';
@@ -165,7 +165,7 @@ class CategoryFilterChip extends StatelessWidget {
         label: label,
         child: GestureDetector(
           onTap: () {
-            HapticFeedback.selectionClick();
+            AppHaptics.selection();
             onSelected();
           },
           child: AnimatedContainer(

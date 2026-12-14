@@ -5,9 +5,9 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/matte_press_scale.dart';
 import '../../meals/models/daily_log.dart';
@@ -128,7 +128,7 @@ class WorkoutLogItem extends ConsumerWidget {
             : const BorderRadius.all(Radius.circular(18)),
       ),
       onDismissed: (_) {
-        HapticFeedback.mediumImpact();
+        AppHaptics.medium();
         final deletedLog = log;
         final messenger = ScaffoldMessenger.of(context);
         final notifier = ref.read(dailyLogProvider.notifier);

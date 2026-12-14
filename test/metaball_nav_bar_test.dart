@@ -162,4 +162,58 @@ void main() {
     expect(active, equals(0));
     expect(find.text('Tab 0'), findsOneWidget);
   });
+
+  testWidgets(
+    'non-adjacent jump shrinks middle tabs mid-flight and restores all 5 tabs on settle',
+    (tester) async {
+      var active = 0;
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            return MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: Center(child: Text('Tab $active')),
+                bottomNavigationBar: MetaballNavBar(
+                  activeIndex: active,
+                  items: testItems,
+                  onTabSelected: (next) => setState(() => active = next),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Settings'));
+      // Advance into mid-flight stretch/collapse phase (t ~= 0.45 of 550ms)
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 245));
+      expect(active, equals(4));
+
+      // Middle tabs ('Meals', 'Train', 'Stats') are collapsed to zero opacity mid-jump
+      final middleOpacity = tester.widget<Opacity>(
+        find.ancestor(
+          of: find.text('Train'),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(middleOpacity.opacity, equals(0.0));
+
+      // Advance past midpoint snap (t ~= 0.65) and finish landing bounce
+      await tester.pump(const Duration(milliseconds: 110));
+      await tester.pumpAndSettle();
+
+      final restoredOpacity = tester.widget<Opacity>(
+        find.ancestor(
+          of: find.text('Train'),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(restoredOpacity.opacity, equals(1.0));
+      expect(find.text('Tab 4'), findsOneWidget);
+    },
+  );
 }

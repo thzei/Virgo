@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/matte_press_scale.dart';
 
@@ -56,7 +57,7 @@ class _GuideCardState extends State<GuideCard> {
           InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: () {
-              HapticFeedback.selectionClick();
+              AppHaptics.selection();
               setState(() => _expanded = !_expanded);
             },
             child: Padding(

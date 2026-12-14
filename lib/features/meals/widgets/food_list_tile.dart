@@ -6,8 +6,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/matte_press_scale.dart';
 import '../models/food_item.dart';
@@ -41,7 +41,7 @@ class DietaryFilterChip extends StatelessWidget {
         label: label,
         child: GestureDetector(
           onTap: () {
-            HapticFeedback.selectionClick();
+            AppHaptics.selection();
             if (isSelected) {
               selected.remove(tag);
             } else {

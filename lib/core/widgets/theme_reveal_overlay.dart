@@ -9,7 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import '../utils/app_haptics.dart';
 
 /// Wraps the root application to power Telegram-style circular theme reveals
 /// radiating from any Sun/Moon button or segmented control tap coordinate.
@@ -124,7 +124,7 @@ class ThemeRevealOverlayState extends State<ThemeRevealOverlay>
       _maxRadius = _farthestCornerDistance(origin, size);
       _isAnimating = true;
 
-      HapticFeedback.lightImpact();
+      AppHaptics.light();
       switchedTheme = true;
       onSwitchTheme();
 

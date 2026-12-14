@@ -4,8 +4,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
+import '../utils/app_haptics.dart';
 
 /// A single selectable segment option inside [LiquidGlassSegmentedControl].
 @immutable
@@ -113,7 +113,7 @@ class LiquidGlassSegmentedControl<T> extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         onTapUp: (details) {
                           if (!isSelected) {
-                            HapticFeedback.selectionClick();
+                            AppHaptics.selection();
                             if (onValueChangedWithOffset != null) {
                               onValueChangedWithOffset!(
                                 segment.value,

@@ -6,10 +6,10 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../core/utils/recommendation_engine.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_segmented_control.dart';
@@ -207,7 +207,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
   }
 
   Future<void> _quickLogFood(FoodItem food) async {
-    HapticFeedback.lightImpact();
+    AppHaptics.light();
     final notifier = ref.read(dailyLogProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     final logId = await notifier.addFoodLog(
@@ -282,7 +282,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                             isDark: isDark,
                             primary: primary,
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setSheetState(() => draftCategory = cat);
                             },
                           ),
@@ -346,7 +346,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                               ),
                             ),
                             onPressed: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setState(() {
                                 _selectedFoodCategory = 'All Categories';
                                 _selectedDietaryFilters.clear();
@@ -369,7 +369,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                               ),
                             ),
                             onPressed: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setState(() {
                                 _selectedFoodCategory = draftCategory;
                                 _selectedDietaryFilters

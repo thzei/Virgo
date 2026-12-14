@@ -4,8 +4,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
+import '../utils/app_haptics.dart';
 
 /// Compact `(i)` icon button that reveals an anchored speech-bubble explanation
 /// in an overlay when tapped, replacing inline descriptive paragraphs.
@@ -72,7 +72,7 @@ class _InfoBubbleButtonState extends State<InfoBubbleButton>
   }
 
   void _toggleBubble() {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     if (_overlayEntry != null) {
       _hideBubble();
       return;

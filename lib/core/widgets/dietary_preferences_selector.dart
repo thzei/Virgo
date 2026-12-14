@@ -4,7 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../utils/app_haptics.dart';
 import '../theme/app_colors.dart';
 import 'matte_press_scale.dart';
 
@@ -89,7 +89,7 @@ class _DietaryPillChip extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            HapticFeedback.selectionClick();
+            AppHaptics.selection();
             onTap();
           },
           child: AnimatedContainer(
@@ -156,7 +156,7 @@ class _CustomAddChip extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            HapticFeedback.selectionClick();
+            AppHaptics.selection();
             onTap();
           },
           child: Container(

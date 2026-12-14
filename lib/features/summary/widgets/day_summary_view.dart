@@ -5,10 +5,10 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/matte_press_scale.dart';
 import '../../meals/models/daily_log.dart';
@@ -211,7 +211,7 @@ class DaySummaryView extends StatelessWidget {
       background: const SizedBox.shrink(),
       secondaryBackground: const MatteSwipeDeleteBackground(),
       onDismissed: (_) {
-        HapticFeedback.mediumImpact();
+        AppHaptics.medium();
         onDeleteLog(log);
       },
       child: ListTile(
@@ -262,7 +262,7 @@ class DaySummaryView extends StatelessWidget {
       background: const SizedBox.shrink(),
       secondaryBackground: const MatteSwipeDeleteBackground(),
       onDismissed: (_) {
-        HapticFeedback.mediumImpact();
+        AppHaptics.medium();
         onDeleteLog(log);
       },
       child: ListTile(

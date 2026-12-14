@@ -15,6 +15,7 @@ import 'package:virgo_fitness_and_diet_tracker/features/meals/models/meal_slot.d
 import 'package:virgo_fitness_and_diet_tracker/features/meals/providers/daily_log_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/meals/widgets/custom_food_sheet.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/settings/models/user_profile.dart';
+import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/theme_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/settings/providers/user_profile_provider.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/settings/settings_screen.dart';
 import 'package:virgo_fitness_and_diet_tracker/features/workouts/workouts_screen.dart';
@@ -262,6 +263,7 @@ void main() {
       expect(find.text('Dark'), findsOneWidget);
       expect(find.text('Light'), findsOneWidget);
       expect(find.text('System'), findsOneWidget);
+      expect(find.text('Haptic Feedback'), findsOneWidget);
       expect(find.text('Offline Data Backup & Restore'), findsOneWidget);
       expect(find.text('Export JSON'), findsOneWidget);
       expect(find.text('Restore Data'), findsOneWidget);
@@ -398,6 +400,14 @@ void main() {
         expect(loadedProfile?.calculationProfile, equals(CalculationProfile.athlete));
         expect(loadedProfile?.bodyFatPercentage, equals(18.0));
         expect(loadedProfile?.dietaryPreferences, equals(['halal', 'vegetarian']));
+
+        // Verify Haptic Feedback switch toggles hapticsEnabledProvider cleanly
+        final hapticsSwitch = find.byType(Switch);
+        await tester.ensureVisible(hapticsSwitch);
+        expect(container.read(hapticsEnabledProvider), isTrue);
+        await tester.tap(hapticsSwitch);
+        await tester.pumpAndSettle();
+        expect(container.read(hapticsEnabledProvider), isFalse);
       },
     );
   });

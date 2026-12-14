@@ -6,10 +6,10 @@ library;
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/glass_card.dart';
 import '../../../core/widgets/info_bubble_button.dart';
 
@@ -104,7 +104,7 @@ class _WeeklyCalorieCardState extends State<WeeklyCalorieCard> {
         .floor()
         .clamp(0, widget.summaries.length - 1);
     if (nextIdx != _selectedIndex) {
-      HapticFeedback.selectionClick();
+      AppHaptics.selection();
       setState(() => _selectedIndex = nextIdx);
     }
   }

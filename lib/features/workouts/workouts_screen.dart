@@ -6,10 +6,10 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_helper.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_segmented_control.dart';
 import '../../core/widgets/matte_frosted_app_bar.dart';
@@ -223,7 +223,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                           isDark: isDark,
                           primary: primary,
                           onTap: () {
-                            HapticFeedback.selectionClick();
+                            AppHaptics.selection();
                             setSheetState(() => draftCategory = 'all');
                           },
                         ),
@@ -236,7 +236,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                             isDark: isDark,
                             primary: primary,
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setSheetState(() => draftCategory = cat);
                             },
                           ),
@@ -254,7 +254,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                               ),
                             ),
                             onPressed: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setState(() => _selectedCategory = 'all');
                               _loadActivities();
                               Navigator.of(sheetCtx).pop();
@@ -274,7 +274,7 @@ class _LogActivityScreenState extends ConsumerState<LogActivityScreen> {
                               ),
                             ),
                             onPressed: () {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               setState(() {
                                 _selectedCategory = draftCategory;
                                 if (draftCategory != 'all' &&
