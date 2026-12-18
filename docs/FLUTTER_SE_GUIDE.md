@@ -118,13 +118,13 @@ lib/
 ├── core/
 │   ├── database/
 │   │   ├── database_helper.dart             # SQLite schema, migrations, deduplication, transactional backup & CRUD
-│   │   ├── database_provider.dart           # Riverpod provider exposing DatabaseHelper.instance
 │   │   ├── seed_activities.dart             # Default seeded workout catalog across 5 built-in categories
 │   │   └── seed_foods.dart                  # Default seeded 50/50 Global + Malaysian MyFCD food catalog
 │   ├── theme/
 │   │   ├── app_colors.dart                  # Neutral Carbon (#111112) Dark, Warm Stone (#F5F4F1) Light, Ember Orange & tabular tokens
 │   │   └── app_theme.dart                   # Light/Dark ThemeData overriding M3 surface containers & overlay themes
 │   ├── utils/
+│   │   ├── app_haptics.dart                 # Android native MethodChannel haptic engine & preference persistence
 │   │   ├── backup_service.dart              # Offline JSON export, SAF folder picker save, and ConflictAlgorithm.replace restore
 │   │   ├── biometric_calculator.dart        # Henry Oxford, Mifflin-St Jeor, Katch-McArdle BMR, BMI cutoffs & MET burn math
 │   │   ├── recommendation_engine.dart       # Goal & slot-aware food recommender (filters dietary tags & excludes tier 3 treats)

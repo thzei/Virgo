@@ -4,7 +4,7 @@
 
 # Virgo
 
-**100% Offline Flutter Fitness, Nutrition & PAL-Adaptive Workout Tracker**
+**100% Offline Fitness, Nutrition & Adaptive Workout Tracker**
 
 [![Flutter CI](https://github.com/thzei/Virgo/actions/workflows/flutter_ci.yml/badge.svg)](https://github.com/thzei/Virgo/actions/workflows/flutter_ci.yml)
 [![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
@@ -17,91 +17,38 @@
 
 ---
 
-Virgo is a privacy-first, completely offline mobile fitness and diet companion built with **Flutter**, **Riverpod**, and **SQLite**. It pairs a dual-standard biometric engine (supporting Asian MOH, Global WHO, and Athlete Lean Mass calibrations) with a curated Global + Malaysian (`MyFCD`) food catalog, a Physical Activity Level (PAL)-adaptive 30-day workout program, and a calm **Neutral Carbon & Matte Frosted Glass** interface.
+Virgo is a privacy-first mobile fitness and diet tracker built with **Flutter**, **Riverpod**, and **SQLite**. Everything runs locally on your device—no accounts, no cloud sync, and no tracking. It pairs calibrated nutrition targets with a Global + Malaysian (`MyFCD`) food catalog and a 30-day workout plan that adapts to your activity level.
 
 ---
 
 ## Key Features
 
-- **Dual-Standard Biometric & Calorie Engine** — Dynamically computes BMI, BMR, TDEE, and daily calorie targets using **Asian Standard** (Henry Oxford + MOH BMI cutoffs), **Global (WHO)** (Mifflin-St Jeor + WHO cutoffs), or **Athlete** (Katch-McArdle Lean Body Mass with Body Fat %).
-- **5-Slot Nutrition Planner & Pre-Seeded Food Library** — Structure daily intake across `Breakfast`, `Lunch`, `Afternoon Snack`, `Dinner`, and `Late Snack` with 50% Global Fitness Staples and 50% authentic Malaysian MyFCD dishes, goal-aligned macro splits, 1-tap quick-logging with Undo, custom foods, and persistent custom dietary tags (`Halal`, `Vegetarian`, `Lactose Free`, plus user-created tags).
-- **PAL-Adaptive 30-Day Progressive Program** — Automatically scales workout frequency (`3–6 days/week`) and exercise volume (`0.65x` to `1.25x`) from the user's PAL multiplier, with an instant `Gentle (-25%)` day toggle, scheduled recovery vs. manual pause (`0 kcal`), strict same-day progression lock, and 4 modality-specific exercise loggers (`Distance`, `Strength & Reps`, `Rounds & Count`, `Yoga & Mobility`).
-- **Multi-Timeframe Analytics (`Stats`)** — Explore `Day`, `Week`, and `Month` progress with a 7-day calorie balance bar chart, macro adherence tracking, activity calendar, and profile-consistent Weight & BMI history.
-- **100% Offline Privacy & Backup/Restore** — Zero cloud accounts or network telemetry. Export all profile settings, custom foods, custom tags, daily logs, and weight history to JSON via SAF folder picker and restore atomically inside a SQLite transaction.
-- **Neutral Carbon & Matte Frosted Glass UI** — Features repeatable Telegram-style circular expanding theme transitions (`Dark` / `Light` / `System`), a slidable stadium Liquid Drop bottom taskbar (`Today`, `Meals`, `Train`, `Stats`, `Settings`) with commit-on-release physics, grouped hairline lists, swipe-to-remove rows, and contextual `(i)` info popovers.
+- **Personalized Calories & Biometrics**
+  Choose between **Asian Standard (MOH)**, **Global (WHO)**, or **Athlete (Lean Mass)** profiles to calculate BMI thresholds, BMR, and daily calorie targets tailored to your body.
 
----
+- **5-Slot Meal Tracking & Local Food Library**
+  Plan meals across `Breakfast`, `Lunch`, `Afternoon Snack`, `Dinner`, and `Late Snack` using a pre-seeded 50/50 Global + Malaysian (`MyFCD`) food catalog. Log servings in one tap with Undo, create custom foods, and filter with built-in or custom dietary tags (`Halal`, `Vegetarian`, `Lactose Free`, and more).
 
-## Architecture Overview
+- **Adaptive 30-Day Workout Program**
+  Automatically scales weekly training days (`3–6 days/week`) and exercise volume to your Physical Activity Level (PAL). Includes a one-tap `Gentle (-25%)` day option, scheduled rest days, manual pauses (`0 kcal`), same-day completion locking, and 4 exercise loggers (`Distance`, `Strength & Reps`, `Rounds & Count`, `Yoga & Mobility`).
 
-Virgo follows a clean **Feature-First Layered Architecture (`Data → Domain → Presentation`)** with **Unidirectional Data Flow (UDF)**:
+- **Progress & Analytics (`Stats`)**
+  Review your progress across `Day`, `Week`, and `Month` views with a 7-day calorie balance chart, macro adherence tracking, an activity calendar, and Weight & BMI history.
 
-```mermaid
-flowchart LR
-    UI["Presentation Layer<br/>(Screens, Modals, Matte Glass Widgets)"] -->|ref.read actions| Notifiers["State Management<br/>(Riverpod AsyncNotifiers & Providers)"]
-    Notifiers -->|validates & computes| Domain["Domain Logic<br/>(BiometricCalculator, RecommendationEngine,<br/>WorkoutProgramGenerator, WorkoutCalculator)"]
-    Notifiers -->|CRUD & transactions| Data["Data Layer<br/>(SQLite sqflite, SharedPreferences, BackupService)"]
-    Data -->|@immutable models| Notifiers
-    Notifiers -->|ref.watch reactive state| UI
-```
+- **Offline Privacy & JSON Backups**
+  All meals, workouts, custom tags, and biometric logs stay in local SQLite storage. Export your full dataset as a `.json` file or restore from any backup inside a safe database transaction.
 
----
-
-## Documentation Hub
-
-Detailed guides and references live inside [`docs/`](docs):
-
-| Document | Description |
-| :--- | :--- |
-| [**`docs/FLUTTER_SE_GUIDE.md`**](docs/FLUTTER_SE_GUIDE.md) | Flutter & Riverpod walkthrough, SE principles, `lib/` map, and end-to-end UDF trace |
-| [**`docs/HEALTH_AND_CALCULATIONS.md`**](docs/HEALTH_AND_CALCULATIONS.md) | BMR/TDEE equations, Asian vs. WHO BMI tables, PAL scaling, macro splits, MET formulas & citations |
-| [**`docs/DESIGN_SYSTEM.md`**](docs/DESIGN_SYSTEM.md) | Neutral Carbon & Warm Stone tokens, GPU-safe frosted overlay rules, and kinetic UI components |
-| [**`CONTRIBUTING.md`**](CONTRIBUTING.md) | Local development workflow, architecture guidelines, and PR verification checklist |
-
----
-
-## Project Structure
-
-```text
-Virgo/
-├── .github/                  # GitHub Actions CI & Issue/PR templates
-├── assets/
-│   ├── db/                   # Preloaded MyFCD SQLite database
-│   └── icon/                 # Custom Virgo brand & launcher icon assets
-├── docs/                     # Architecture, Health Engine, and Design System guides
-├── lib/
-│   ├── main.dart             # Entry point, ProviderScope, ThemeRevealOverlay & MetaballNavBar shell
-│   ├── core/                 # SQLite DatabaseHelper, seed data, themes, calculators & shared UI widgets
-│   └── features/             # Modular feature packages:
-│       ├── onboarding/       # 3-slide welcome tour & initial biometric setup
-│       ├── dashboard/        # Daily energy ring, macros, workout plan, biometrics strip & logs
-│       ├── meals/            # 5 meal slots, food search/filter, serving picker & custom food sheet
-│       ├── workouts/         # PAL-adaptive 30-day program, exercise library & 4-mode loggers
-│       ├── summary/          # Day / Week / Month charts, macro adherence & weight/BMI logs
-│       └── settings/         # Auto-saving biometrics & dietary tags, theme switcher, backup & guide
-└── test/                     # Unit & widget test suite covering calculators, models, UI & persistence
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| **Framework** | Flutter `3.47+` (Material 3 + pure Flutter SDK custom rendering) |
-| **Language** | Dart `3.13+` (`@immutable` models, `sealed` patterns, tabular numerals) |
-| **State Management** | `flutter_riverpod` (`AsyncNotifier`, derived biometric & log `Provider`s) |
-| **Local Persistence** | `sqflite` (`SQLite`) & `shared_preferences` |
-| **Backup & Export** | `file_picker` (SAF), `share_plus`, `path_provider` |
-| **Testing** | `flutter_test` & `sqflite_common_ffi` |
+- **Calm Matte Glass UI**
+  Switch between **Neutral Carbon** (Dark) and **Warm Stone** (Light) themes with smooth circular reveal transitions, a 5-tab floating navigation dock (`Today`, `Meals`, `Train`, `Stats`, `Settings`), swipe-to-remove rows with Undo, and tactile haptics.
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (`3.47+`, Dart `3.13+`)
-- Android Studio / Android SDK (Compile/Target SDK 35+, Java 17) or Xcode for iOS
+
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) `3.47+` (with Dart `3.13+`)
+- Android Studio / Android SDK (Compile & Target SDK `35+`, Java `17`) or Xcode for iOS
 
 ### Run Locally
 
@@ -110,28 +57,90 @@ Virgo/
 git clone https://github.com/thzei/Virgo.git
 cd Virgo
 
-# 2. Fetch packages
+# 2. Install packages
 flutter pub get
 
-# 3. Launch on a connected device or emulator
+# 3. Run on a connected device or emulator
 flutter run
 ```
 
-### Static Analysis, Tests & Release Build
+### Run Checks & Release Build
 
 ```bash
-# Static analyzer (must pass with 0 errors and 0 warnings)
+# Static analysis (must report 0 errors and 0 warnings)
 flutter analyze
 
-# Full unit & widget test suite
+# Full unit and widget test suite
 flutter test
 
-# Production Android APK build with split debug info
+# Build a release Android APK with split debug symbols
 flutter build apk --release --split-debug-info=./build/app/outputs/symbols
 ```
 
 ---
 
+## Architecture & Project Layout
+
+Virgo follows a **Feature-First Layered Architecture (`Data → Domain → Presentation`)** with Unidirectional Data Flow (UDF):
+
+```mermaid
+flowchart LR
+    UI["Presentation Layer<br/>Screens & Matte Glass UI"] -->|ref.read actions| Notifiers["State Management<br/>Riverpod AsyncNotifiers"]
+    Notifiers -->|validates & computes| Domain["Domain Logic<br/>Calculators & Program Rules"]
+    Notifiers -->|CRUD & transactions| Data["Data Layer<br/>SQLite & SharedPreferences"]
+    Data -->|@immutable models| Notifiers
+    Notifiers -->|ref.watch reactive state| UI
+```
+
+```text
+Virgo/
+├── .github/                  # GitHub Actions CI & Issue/PR templates
+├── assets/
+│   ├── db/                   # Preloaded MyFCD SQLite database
+│   └── icon/                 # App & launcher icon assets
+├── docs/                     # Architecture, Health Engine & Design System guides
+├── lib/
+│   ├── main.dart             # App entry point, ProviderScope & 5-tab navigation shell
+│   ├── core/                 # SQLite helper, seed catalogs, themes, calculators & shared UI
+│   └── features/
+│       ├── onboarding/       # Welcome tour & initial biometric setup
+│       ├── dashboard/        # Today's calorie ring, macros, workout plan & biometrics
+│       ├── meals/            # 5 meal slots, food search/filters & custom food sheets
+│       ├── workouts/         # PAL-adaptive 30-day program, exercise library & loggers
+│       ├── summary/          # Day / Week / Month charts, macro adherence & weight logs
+│       └── settings/         # Biometric profile, dietary tags, theme, backup & guide
+└── test/                     # Unit & widget tests for calculators, models, UI & SQLite
+```
+
+---
+
+## Tech Stack
+
+| Layer | Packages & Tools |
+| :--- | :--- |
+| **Framework & Language** | Flutter `3.47+`, Dart `3.13+` (`@immutable` models, `sealed` classes) |
+| **State Management** | `flutter_riverpod` |
+| **Local Storage** | `sqflite`, `path`, `shared_preferences` |
+| **Formatting & Backups** | `intl`, `file_picker`, `share_plus`, `path_provider` |
+| **Testing & Linting** | `flutter_test`, `sqflite_common_ffi`, `flutter_lints` |
+
+---
+
+## Documentation
+
+| Guide | What It Covers |
+| :--- | :--- |
+| [**`docs/HEALTH_AND_CALCULATIONS.md`**](docs/HEALTH_AND_CALCULATIONS.md) | BMR/TDEE equations, Asian vs. WHO BMI cutoffs, PAL scaling, macro splits & MET formulas |
+| [**`docs/DESIGN_SYSTEM.md`**](docs/DESIGN_SYSTEM.md) | Neutral Carbon & Warm Stone tokens, GPU-safe frosted overlay rules & shared UI controls |
+| [**`docs/FLUTTER_SE_GUIDE.md`**](docs/FLUTTER_SE_GUIDE.md) | Flutter & Riverpod walkthrough, SE principles, `lib/` map & end-to-end UDF trace |
+| [**`CONTRIBUTING.md`**](CONTRIBUTING.md) | Local setup, code conventions, UI guardrails & PR verification checklist |
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature ideas are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+
 ## License
 
-This project is licensed under the **MIT License** — see the [`LICENSE`](LICENSE) file for details.
+This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE) for details.
